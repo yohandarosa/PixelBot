@@ -1,0 +1,16 @@
+.venv/
+.local/
+__pycache__/
+DerivedData/
+xcuserdata/
+.DS_Store
+*.xcuserstate
+.env
+
+.env.*
+*.p12
+*.mobileprovision
+*.pem
+*.safetensors
+*.pt
+*.pth
