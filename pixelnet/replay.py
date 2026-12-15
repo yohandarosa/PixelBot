@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pilot.laya_probe import DIRECTIONS
 from .generate import ROOT
-from .train import load, metrics, tensors
+from .train import load, metrics, split, tensors
 
 
 def verified(path):
@@ -30,9 +30,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "run")
+    parser.add_argument("--exclude-training", type=Path, help="Exclude exact boards from this training split")
     args = parser.parse_args()
     model = load(args.output)
     rows = list(verified(args.log))
+    if args.exclude_training:
+        train, _ = split(args.exclude_training)
+        seen = {str(r["board"]) for r in train}
+        rows = [r for r in rows if str(r["board"]) not in seen]
     for name, group in [("all", rows), ("late", [r for r in rows if max(map(max, r["board"])) >= 512])]:
         if group:
             print(name, len(group), metrics(model, *tensors(group)))

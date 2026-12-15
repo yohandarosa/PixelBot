@@ -7,6 +7,7 @@ from unittest import TestCase
 
 import torch
 
+from .compare import game_files
 from .evaluate import rollout
 from .generate import trajectory
 from .train import encode, network, split
@@ -19,6 +20,15 @@ class Teacher:
 
 
 class PolicyTests(TestCase):
+    def test_paired_benchmark_uses_all_twenty_fixed_seeds(self):
+        with TemporaryDirectory() as name:
+            folder = Path(name)
+            for seed in (0, 7, 15, 100000):
+                (folder / f"{seed}.json").touch()
+            self.assertEqual({int(p.stem) for p in game_files(folder, False)}, {7, 15})
+            self.assertEqual([int(p.stem) for p in game_files(folder, True)],
+                             list(range(100000, 100020)))
+
     def test_batch_membership_does_not_change_seed(self):
         games = trajectory(Teacher(), [1, 2, 3], 12)
         self.assertEqual(games[1], trajectory(Teacher(), [1], 12)[1])

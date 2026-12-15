@@ -56,10 +56,11 @@ def main():
     parser.add_argument("--moves", type=int, default=160)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--output", type=Path, help="Separate directory for benchmark trajectories")
     args = parser.parse_args()
     if min(args.games, args.moves, args.batch) < 1:
         parser.error("Expected positive games, moves and batch size")
-    folder = ROOT / f"games-{args.moves}"
+    folder = args.output or ROOT / f"games-{args.moves}"
     folder.mkdir(parents=True, exist_ok=True)
     seeds = [s for s in range(args.start, args.start + args.games) if not (folder / f"{s}.json").exists()]
     if not seeds:

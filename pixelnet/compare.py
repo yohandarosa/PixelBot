@@ -11,7 +11,14 @@ from .evaluate import random_legal, rollout
 from .generate import ROOT
 
 
-def compare(folder, output, limit):
+def game_files(folder, test):
+    """Keep the original validation split and the 20 benchmark seeds separate."""
+    if test:
+        return [folder / f"{seed}.json" for seed in range(100000, 100020)]
+    return [path for path in sorted(folder.glob("*.json")) if int(path.stem) % 8 == 7]
+
+
+def compare(folder, output, limit, test=False):
     policy = CoreMLPolicy(output / "PixelNet.mlpackage")
     report = []
     latency = []
@@ -22,10 +29,8 @@ def compare(folder, output, limit):
         latency.append((perf_counter() - started) * 1000)
         return values
 
-    for path in sorted(folder.glob("*.json")):
+    for path in game_files(folder, test):
         seed = int(path.stem)
-        if seed % 8 != 7:
-            continue
         rows = json.loads(path.read_text())[:limit]
         if not rows:
             raise ValueError(f"No valid teacher moves for seed {seed}")
@@ -41,12 +46,15 @@ def compare(folder, output, limit):
         print(mode, {key: median(r[mode][key] for r in report) for key in ("moves", "score")})
     data = dict(limit=limit, coreml_median_ms=median(latency), games=report)
     print("Core ML median (ms)", round(median(latency), 4))
-    (output / "comparison.json").write_text(json.dumps(data, indent=2))
+    filename = "paired.json" if test else "comparison.json"
+    (output / filename).write_text(json.dumps(data, indent=2))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--moves", type=int, default=160)
     parser.add_argument("--output", type=Path, default=ROOT / "run")
+    parser.add_argument("--paired", action="store_true", help="Use test trajectories for seeds 100000–100019")
     args = parser.parse_args()
-    compare(ROOT / f"games-{args.moves}", args.output, args.moves)
+    folder = ROOT / f"test-{args.moves}" if args.paired else ROOT / f"games-{args.moves}"
+    compare(folder, args.output, args.moves, args.paired)
