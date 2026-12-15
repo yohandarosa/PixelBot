@@ -56,10 +56,14 @@ class Handler(BaseHTTPRequestHandler):
             status = 409 if isinstance(error, UnreadableBoard) else 400
             print(f"{self.path} failed ({status}): {type(error).__name__}: {error}", flush=True)
             data = str(error).encode()
-        self.send_response(status)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # Switching games may cancel a request after dispatch. Never replay it.
+            self.close_connection = True
 
 
 def main():

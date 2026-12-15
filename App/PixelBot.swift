@@ -54,28 +54,19 @@ struct Dashboard: View {
         .background(WindowSizing(layout: layout))
         .background(Color(white: 0.065))
         .task(id: run.mode) { await run.mirror() }
-        .onChange(of: run.mode) {
-            run.armed = false
-            run.latest = nil
-            run.trail = []
-            run.displayedGrid = nil
-            run.scoreGained = 0
-            run.decisionCount = 0
-            run.status = "Ready"
-        }
     }
 
     private var header: some View {
         HStack(spacing: 10) {
             Image("Robot").resizable().frame(width: 30, height: 30)
                 .clipShape(.rect(cornerRadius: 8)).accessibilityHidden(true)
-            Picker("Game", selection: $run.mode) {
+            Picker("Game", selection: Binding(get: { run.mode }, set: { run.selectGame($0) })) {
                 Text("Simulation").tag("demo")
                 Text("2048").tag("laya")
                 Text("Block Blast").tag("blocks")
             }
             .labelsHidden().pickerStyle(.menu).frame(width: 110)
-            .disabled(run.running)
+            .help("Switching games stops the current session.")
             Spacer()
             Button {
                 controls.showDebug.toggle()
@@ -334,7 +325,8 @@ private struct PlacementPanel: View {
 
     var body: some View {
         let size = (side - 21) / 8
-        let move = step?.placement
+        let board = step?.blockBoard
+        let move = board == nil ? nil : step?.placement
         HStack {
             Text(move.map { "Piece \($0.slot + 1)" } ?? "Waiting for a move")
                 .font(.title3.bold()).foregroundStyle(move == nil ? Color.secondary : .mint)
@@ -350,7 +342,7 @@ private struct PlacementPanel: View {
                 GridRow {
                     ForEach(0..<8, id: \.self) { col in
                         let target = move?.cells.contains([row, col]) == true
-                        let occupied = step?.grid?[row][col] == 1
+                        let occupied = board?[row][col] == 1
                         RoundedRectangle(cornerRadius: size * 0.14)
                             .fill(target ? Color.mint : Color.white.opacity(occupied ? 0.66 : 0.08))
                             .frame(width: size, height: size)

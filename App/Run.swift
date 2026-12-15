@@ -36,6 +36,11 @@ struct Step: Decodable {
     let ticket: String?
     let timestamp: String
     var grid: [[Int]]? = nil
+
+    var blockBoard: [[Int]]? {
+        guard let grid, grid.count == 8, grid.allSatisfy({ $0.count == 8 }) else { return nil }
+        return grid
+    }
     var probabilities: [String: Double]? = nil
     var readMS: Double? = nil
 }
@@ -51,7 +56,7 @@ final class Run: ObservableObject {
         if abs(a[0] - b[0]) > abs(a[1] - b[1]) { return b[0] > a[0] ? "→ Right" : "← Left" }
         return b[1] > a[1] ? "↓ Down" : "↑ Up"
     }
-    @Published var mode = "demo"
+    @Published private(set) var mode = "demo"
     private var streamSample: StreamSample?
     @Published var armed = false
     @Published var image: NSImage?
@@ -102,6 +107,20 @@ final class Run: ObservableObject {
             mode = "laya"
             policy = selected
         }
+    }
+
+    func selectGame(_ game: String) {
+        guard game != mode else { return }
+        // Retire the old session before SwiftUI renders a different board shape.
+        stop("Ready")
+        latest = nil
+        displayedGrid = nil
+        trail = []
+        scoreGained = 0
+        decisionCount = 0
+        rate = 0
+        clearStream()
+        mode = game
     }
 
     func start() {
