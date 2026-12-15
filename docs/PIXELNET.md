@@ -87,8 +87,8 @@ benchmark. Scores are medians, and the two move caps are separate experiments.
 
 Timing includes board encoding, CPU inference on the Mac and output
 extraction. It excludes loading, masking, vision, USB and gestures.
-The retrained exports live in a separate experiment directory. The live
-selector continues to use the original packages until explicitly replaced.
+PixelBot prefers the retrained exports for live play. Debug labels them
+**v2** so you can identify the training run in a screen recording.
 
 ### Learning curve for width 32
 
@@ -170,8 +170,8 @@ to validation. Exact matches with training boards are removed from validation.
 The checkpoint with the lowest validation KL divergence wins within each run.
 
 Try other capacities with `train --width 76 --output .local/pixelnet/w76`.
-Pass the same output path to evaluate, export and compare. Keep the default
-`.local/pixelnet/run/` for the live launcher.
+Pass the same output path to evaluate, export and compare. The default
+`.local/pixelnet/run/` holds the original S export.
 
 ## What to measure
 
@@ -218,9 +218,19 @@ Use **Model** while playing. PixelBot finishes verifying the current swipe
 before the next decision. The score and move count stay intact. **Last decision**
 identifies the model behind the displayed probabilities and inference time.
 
-The menu discovers local `PixelNet.mlpackage` exports at launch under
-`.local/pixelnet/` in `run` (S), `w76` (M) and `w156` (L). Each model loads
-once per server session. To compare decisions on an unchanged board, enable
+At launch, PixelBot looks for `PixelNet.mlpackage` under `.local/pixelnet/`.
+It picks the first available export for each size independently.
+
+| Model | Retrained (v2) | Original fallback (v1) |
+| --- | --- | --- |
+| PixelNet S | `long/w32` | `run` |
+| PixelNet M | `long/w76` | `w76` |
+| PixelNet L | `long/w156` | `w156` |
+
+The launcher prints the selected paths. Each PixelNet prediction records
+its path in the `export` field. Restart the launcher after changing exports
+because each model loads once per session.
+To compare decisions on an unchanged board, enable
 **Preview only** before starting and press Start once per model.
 
 ## PixelNet Blocks — local experiment

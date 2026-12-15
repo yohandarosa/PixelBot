@@ -80,8 +80,12 @@ def main():
         initial = policies.default
         history_name = "pixelnet" if initial != "laya" else "laya"
         print(f"Default 2048 policy: {initial}", flush=True)
+        for key, package in policies.paths.items():
+            print(f"PixelNet {key.upper()} → {package}", flush=True)
 
         def record(event):
+            if event["model"] in policies.paths:
+                event["export"] = str(policies.paths[event["model"]])
             log_prediction(event, "laya" if event["model"] == "laya" else "pixelnet")
 
         server.live = LayaSession(None, device, record, policies=policies, model=initial)
@@ -103,6 +107,7 @@ def main():
                 return
             flag = f"--default-policy={initial}"
             models = [f"--policy-{key}" for key in policies.paths]
+            models.extend(f"--retrained-{key}" for key in sorted(policies.retrained))
             from .block_policy import STUDENT
             if STUDENT.is_file():
                 models.append("--policy-pixelnet-blocks")

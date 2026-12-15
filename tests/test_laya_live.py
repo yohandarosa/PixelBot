@@ -68,6 +68,33 @@ class LiveTests(TestCase):
             (package / "Manifest.json").touch()
             self.assertEqual(Policies(root).default, "m")
 
+    def test_retrained_exports_take_priority_per_size(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("run", "w76", "w156", "long/w32", "long/w76", "long/w156"):
+                package = root / name / "PixelNet.mlpackage"
+                package.mkdir(parents=True)
+                (package / "Manifest.json").touch()
+            policies = Policies(root)
+            self.assertEqual(policies.default, "m")
+            self.assertEqual(policies.retrained, {"s", "m", "l"})
+            for key, width in (("s", 32), ("m", 76), ("l", 156)):
+                self.assertEqual(policies.paths[key], root / "long" / f"w{width}" / "PixelNet.mlpackage")
+
+            (policies.paths["m"] / "Manifest.json").unlink()
+            mixed = Policies(root)
+            self.assertEqual(mixed.retrained, {"s", "l"})
+            self.assertEqual(mixed.paths["m"], root / "w76/PixelNet.mlpackage")
+
+    def test_retrained_medium_can_run_without_original(self):
+        with TemporaryDirectory() as folder:
+            package = Path(folder) / "long/w76/PixelNet.mlpackage"
+            package.mkdir(parents=True)
+            (package / "Manifest.json").touch()
+            policies = Policies(Path(folder))
+            self.assertEqual(policies.default, "m")
+            self.assertEqual(policies.paths, {"m": package})
+
     def test_policy_cache_rejects_missing_exports(self):
         with TemporaryDirectory() as folder, patch("pilot.policies.load_agent") as loader:
             policies = Policies(Path(folder))

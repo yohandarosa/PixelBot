@@ -80,12 +80,12 @@ final class Run: ObservableObject {
 
         var title: String {
             switch self {
-            case .laya: "Laya-2048"
-            case .ppo: "PPO v3"
-            case .pixelNetBlocks: "PixelNet Blocks"
-            case .s: "PixelNet S"
-            case .m: "PixelNet M"
-            case .l: "PixelNet L"
+            case .laya: return "Laya-2048"
+            case .ppo: return "PPO v3"
+            case .pixelNetBlocks: return "PixelNet Blocks"
+            case .s, .m, .l:
+                let retrained = CommandLine.arguments.contains("--retrained-\(rawValue)")
+                return "PixelNet \(rawValue.uppercased()) \(retrained ? "v2" : "v1")"
             }
         }
     }
