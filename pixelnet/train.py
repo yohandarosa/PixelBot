@@ -99,4 +99,6 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--output", type=Path, default=ROOT / "run")
     args = parser.parse_args()
+    if min(args.width, args.epochs) < 1:
+        parser.error("Expected positive width and epochs")
     fit(args.data, args.width, args.epochs, args.output)

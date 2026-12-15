@@ -9,8 +9,8 @@ mkdir -p "$root"
 export HF_HUB_OFFLINE=1
 export PYTHONPATH="$root/coreml${PYTHONPATH:+:$PYTHONPATH}"
 case "${1:-}" in
-    generate|train|evaluate|replay|export) task="$1"; shift ;;
-    *) echo "Usage: $0 generate|train|evaluate|replay|export [options]" >&2; exit 2 ;;
+    generate|train|evaluate|replay|compare|export) task="$1"; shift ;;
+    *) echo "Usage: $0 generate|train|evaluate|replay|compare|export [options]" >&2; exit 2 ;;
 esac
 if [[ "$task" == export && ! -d "$root/coreml/coremltools" ]]; then
     uv pip install --python "$python" --target "$root/coreml" --no-deps \

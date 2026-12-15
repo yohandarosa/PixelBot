@@ -21,7 +21,7 @@ def rollout(policy, seed, limit, mask):
     score = 0
     elapsed = []
     rejected = 0
-    for step in range(limit):
+    for _ in range(limit):
         moves = [slide(board, d) for d in DIRECTIONS]
         legal = [i for i, (after, _) in enumerate(moves) if after != board]
         if not legal:
