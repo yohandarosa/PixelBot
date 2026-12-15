@@ -4,11 +4,28 @@ from unittest import TestCase, skipUnless
 
 import torch
 
-from pilot.block_policy import CHECKPOINT, ROOT, BlockPolicy
+from pilot.block_policy import CHECKPOINT, ROOT, STUDENT, BlockPolicy, PixelNetBlocks
 from .blocks import environment, features, student
 
 
 class StudentTests(TestCase):
+    @skipUnless(STUDENT.is_file() and CHECKPOINT.exists() and (ROOT / "block-libs").exists(),
+                "Requires local Block Blast checkpoints")
+    def test_live_student_needs_no_coreml_bridge(self):
+        from unittest.mock import patch
+
+        teacher = BlockPolicy()
+        with patch.dict("sys.modules", {"coremltools": None}), patch.object(
+            teacher.actor, "action_logits", side_effect=AssertionError
+        ):
+            policy = PixelNetBlocks(teacher)
+            board = [[0] * 8 for _ in range(8)]
+            pieces = [[], [(0, 0), (1, 0)], []]
+            for _ in range(3):
+                move = policy.choose(board, pieces)
+                self.assertEqual(move["slot"], 1)
+                self.assertEqual(sum(map(sum, move["grid"])), 2)
+
     def test_one_score_per_placement(self):
         net = student()
         self.assertLess(sum(p.numel() for p in net.parameters()), 100_000)

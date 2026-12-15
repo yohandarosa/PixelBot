@@ -175,7 +175,10 @@ The local experiment still loads the upstream actor for its rule helpers.
 To test the student, restart `./scripts/live.sh`, select Block Blast, then
 choose **Debug → Model → PixelNet Blocks**. PPO v3 remains the default.
 Both policies use the same local simulator helpers and require the PPO
-installation. Only the student ranks placements through Core ML.
+installation. Live PixelNet Blocks uses the local PyTorch checkpoint
+(`.local/pixelnet/blocks/student.pt`) on CPU. The Python Core ML bridge
+crashed while releasing input arrays between requests. The Core ML
+export remains available for offline benchmarks only.
 For a side-by-side comparison, enable **Preview only** and press Start
 once per model on the same board.
 

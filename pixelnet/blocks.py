@@ -91,9 +91,9 @@ def train(actor, epochs):
     print("Training and validation positions:", len(indices), int(validation.sum()))
 
 
-def load():
+def load(path=ROOT / "student.pt"):
     model = student()
-    model.load_state_dict(torch.load(ROOT / "student.pt", map_location="cpu", weights_only=True))
+    model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     return model.eval()
 
 

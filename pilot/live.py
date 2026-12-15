@@ -100,7 +100,7 @@ def main():
             flag = f"--default-policy={initial}"
             models = [f"--policy-{key}" for key in policies.paths]
             from .block_policy import STUDENT
-            if (STUDENT / "Manifest.json").is_file():
+            if STUDENT.is_file():
                 models.append("--policy-pixelnet-blocks")
             app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag, *models])
             server.timeout = 0.25

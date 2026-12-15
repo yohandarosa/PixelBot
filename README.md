@@ -372,7 +372,7 @@ Select **2048** or **Block Blast** in the game picker. For 2048, open
 Fresh installs use Laya until the M export is available.
 
 For **Block Blast**, the default is PPO v3. If a local
-[PixelNet Blocks export](docs/PIXELNET.md#pixelnet-blocks--local-experiment)
+[PixelNet Blocks PyTorch checkpoint](docs/PIXELNET.md#pixelnet-blocks--local-experiment)
 is present at launch, **Debug → Model** also offers PixelNet Blocks.
 Switching preserves the current game. A queued drag finishes before the
 new policy takes over. **Last decision** identifies the active prediction.

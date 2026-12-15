@@ -10,7 +10,7 @@ from statistics import median
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1] / ".local"
-STUDENT = ROOT / "pixelnet/blocks/PixelNetBlocks.mlpackage"
+STUDENT = ROOT / "pixelnet/blocks/student.pt"
 CHECKPOINT = ROOT / "blockblast/models/ppo_safe/final.zip"
 DIGEST = "56bb8401e49de087b97bef1541be2c71d03401ba78c561e7cf855f5952200f44"
 
@@ -65,25 +65,20 @@ class BlockPolicy:
 
 
 class PixelNetBlocks(BlockPolicy):
-    """Reuse the simulator and move decoder. Only Core ML ranks placements."""
+    """Keep live scoring in PyTorch to avoid asynchronous Core ML buffer cleanup."""
 
     def __init__(self, teacher):
-        if not (STUDENT / "Manifest.json").is_file():
-            raise ValueError("Missing local PixelNet Blocks export")
-        import coremltools as ct
-        from pixelnet.blocks import features
+        if not STUDENT.is_file():
+            raise ValueError("Missing local PixelNet Blocks checkpoint")
+        from pixelnet.blocks import features, load
 
         self.torch = teacher.torch
         self.actor = teacher.actor
         self.features = features
-        self.network = ct.models.MLModel(str(STUDENT), compute_units=ct.ComputeUnit.CPU_ONLY)
+        self.network = load(STUDENT)
 
     def scores(self, obs):
-        inputs = self.features(self.actor, obs).numpy()
-        logits = self.network.predict({"candidates": inputs})["logits"]
-        if logits.shape != (1, 192):
-            raise ValueError("Unexpected PixelNet Blocks output shape")
-        return self.torch.tensor(logits[0])
+        return self.network(self.features(self.actor, obs))[0]
 
 
 if __name__ == "__main__":
