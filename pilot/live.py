@@ -71,12 +71,23 @@ def main():
         device = path.split("/")[2]
         print(f"WDA ready. Loading {name} locally…", flush=True)
         from .laya_live import LayaSession, interrupted_board, load_agent, restored_colors
-        server.live = LayaSession(load_agent(), device, lambda event: log_prediction(event, "laya"))
+        pixelnet = "--pixelnet" in sys.argv
+        history_name = "pixelnet" if pixelnet else "laya"
+
+        def record(event):
+            log_prediction(event, history_name)
+
+        if pixelnet:
+            from pixelnet.coreml import CoreMLPolicy
+            server.live = LayaSession(CoreMLPolicy(), device, record, predictor=CoreMLPolicy.predict_grid)
+            name = "PixelNet · Core ML"
+        else:
+            server.live = LayaSession(load_agent(), device, record)
         from .block_live import BlockSession
         server.puzzles = {"laya": server.live, "blocks": BlockSession(device)}
         from .tile_ocr import calibrated_reader
         server.live.labels.ocr = calibrated_reader(Path(".local/tile-ocr"))
-        history = Path(".local/logs/laya.jsonl")
+        history = Path(f".local/logs/{history_name}.jsonl")
         server.live.colors.update(restored_colors(history))
         server.live.resume_hint = interrupted_board(history)
         print(f"Restored tile colors: {sorted(server.live.colors)}", flush=True)
@@ -88,7 +99,7 @@ def main():
             if len(sys.argv) == 1:
                 server.serve_forever()
                 return
-            flag = "--blockblast" if "--blockblast" in sys.argv else "--laya"
+            flag = "--pixelnet" if pixelnet else ("--blockblast" if "--blockblast" in sys.argv else "--laya")
             app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag])
             server.timeout = 0.25
             while app.poll() is None:

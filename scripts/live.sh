@@ -4,7 +4,14 @@ cd "$(dirname "$0")/.."
 mkdir -p .local
 case "${1:---blockblast}" in
     --laya|--blockblast) ;;
-    *) echo "Usage: $0 [--blockblast|--laya]" >&2; exit 2 ;;
+    --pixelnet)
+        if [[ ! -d .local/pixelnet/run/PixelNet.mlpackage ]]; then
+            echo "Train and export PixelNet first. See docs/PIXELNET.md." >&2
+            exit 1
+        fi
+        export PYTHONPATH=".local/pixelnet/coreml${PYTHONPATH:+:$PYTHONPATH}"
+        ;;
+    *) echo "Usage: $0 [--blockblast|--laya|--pixelnet]" >&2; exit 2 ;;
 esac
 python=".local/laya-env/bin/python"
 if [[ ! -x .local/tile-ocr || scripts/TileOCR.swift -nt .local/tile-ocr ]]; then

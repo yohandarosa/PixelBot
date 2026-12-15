@@ -99,7 +99,8 @@ def score_gain(before, after):
 
 
 class LayaSession:
-    def __init__(self, agent, device, log):
+    def __init__(self, agent, device, log, *, predictor=predict):
+        self.predictor = predictor
         self.labels = Labels()
         self.colors = {}
         self.resume_hint = None
@@ -169,7 +170,7 @@ class LayaSession:
                 raise UnreadableBoard("Waiting for 2048 to return")
             self.waiting_for_game = False
             self.record("foreground_restored")
-        result = predict(self.agent, grid)
+        result = self.predictor(self.agent, grid)
         self.step += 1
         self.record("prediction", grid=grid, read_ms=read_ms, **result)
         path = centered_swipe(result["move"].title(), view)

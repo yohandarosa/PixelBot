@@ -157,6 +157,8 @@ struct Dashboard: View {
                 if run.blocks {
                     PlacementPanel(step: run.latest)
                 } else if run.mode == "laya" {
+                    Text(run.usesPixelNet ? "PixelNet · Core ML" : "Laya-2048")
+                        .font(.headline)
                     Text("Score gained  +\(run.scoreGained)").monospacedDigit()
                     LayaPanel(run: run)
                 }

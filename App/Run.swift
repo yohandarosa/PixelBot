@@ -66,9 +66,11 @@ final class Run: ObservableObject {
     private var monitors: [Any] = []
     var running: Bool { worker != nil }
 
+    let usesPixelNet = CommandLine.arguments.contains("--pixelnet")
+
     init() {
         if CommandLine.arguments.contains("--blockblast") { mode = "blocks" }
-        if CommandLine.arguments.contains("--laya") { mode = "laya" }
+        if usesPixelNet || CommandLine.arguments.contains("--laya") { mode = "laya" }
     }
 
     func start() {
