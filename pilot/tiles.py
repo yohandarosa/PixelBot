@@ -51,6 +51,28 @@ def classify(rgb, learned=None):
     return first[1]
 
 
+def play_prompt(image):
+    """Match the miniature, selected Home tab and centered play caption."""
+    w, h = image.size
+    if abs(w / h - 590 / 1280) > .012:
+        return False
+
+    def sample(x, y):
+        return image.getpixel((round(x*w/590), round(y*h/1280)))[:3]
+
+    if not all(dist(sample(x, y), (187, 174, 160)) < 22
+               for x, y in ((102, 560), (488, 560), (295, 421), (295, 802))):
+        return False
+    if dist(sample(295, 1000), (238, 228, 217)) > 22:
+        return False
+    r, g, b = sample(255, 1180)
+    if not (r > g + 45 and g > b + 35):
+        return False
+    caption = image.crop((round(.19*w), round(.735*h), round(.81*w), round(.76*h)))
+    dark = sum(caption.convert("L").histogram()[:171])
+    return .1 < dark / (caption.width * caption.height) < .55
+
+
 def read_grid(image, learned=None, *, expected=None, candidates=None, labels=None, samples=None):
     """Sample four patches away from text, scale from the 590 x 1280 reference."""
     w, h = image.size
@@ -63,7 +85,12 @@ def read_grid(image, learned=None, *, expected=None, candidates=None, labels=Non
 
     for x in (24, 159, 295, 430, 565):
         if dist(sample(x, 678), (187, 174, 160)) > 16:
-            raise UnreadableBoard("Expected the light 2048 board")
+            # The home screen shows a smaller board above the play prompt.
+            if all(dist(sample(px, py), (187, 174, 160)) < 18
+                   for px, py in ((102, 560), (488, 560), (295, 421), (295, 802))) and (
+                    dist(sample(295, 1000), (238, 228, 217)) < 18):
+                raise UnreadableBoard("Tap to play on your iPhone to resume 2048")
+            raise UnreadableBoard("Open the full-size 2048 board in light mode")
 
     # Spend at most one Vision request per frame, even on a full board.
     vision = labels is not None and labels.ocr is not None and labels.ocr.disabled is False

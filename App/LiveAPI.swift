@@ -2,10 +2,11 @@ import Foundation
 
 /// JPEG data is encoded only for requested observations, never for every mirror update.
 enum LiveAPI {
-    enum BoardError: Error { case unreadable }
+    enum BoardError: Error { case unreadable(String) }
     struct Start: Decodable { let run: String }
     private struct TaskRequest: Encodable { let armed: Bool; let mode: String }
     private struct Observation: Encodable {
+        let model: String?
         let run: String
         let current: Data
         let received, age: Double
@@ -15,7 +16,7 @@ enum LiveAPI {
         let current: Data
         let received, age: Double
     }
-    private struct Check: Encodable { let run: String; let current: Data; let received: Double; let lookahead: Bool? }
+    private struct Check: Encodable { let run: String; let current: Data; let received: Double; let lookahead: Bool?; let model: String? }
     struct Verification: Decodable {
         let nextStep: Step?
         let changed: Bool
@@ -29,10 +30,10 @@ enum LiveAPI {
         try await post("start", TaskRequest(armed: armed, mode: mode))
     }
 
-    static func predict(_ run: String, _ sample: StreamSample) async throws -> Step {
+    static func predict(_ run: String, _ sample: StreamSample, model: String?) async throws -> Step {
         let frame = sample.frame
         return try await post("step", Observation(
-            run: run, current: frame.jpeg, received: frame.received,
+            model: model, run: run, current: frame.jpeg, received: frame.received,
             age: ProcessInfo.processInfo.systemUptime - frame.received
         ))
     }
@@ -45,9 +46,9 @@ enum LiveAPI {
         guard receipt.sent else { throw URLError(.badServerResponse) }
     }
 
-    static func verify(_ run: String, _ frame: CameraFrame, lookahead: Bool = false) async throws -> Verification {
+    static func verify(_ run: String, _ frame: CameraFrame, lookahead: Bool = false, model: String? = nil) async throws -> Verification {
         try await post("verify", Check(
-            run: run, current: frame.jpeg, received: frame.received, lookahead: lookahead ? true : nil
+            run: run, current: frame.jpeg, received: frame.received, lookahead: lookahead ? true : nil, model: model
         ))
     }
 
@@ -60,7 +61,7 @@ enum LiveAPI {
         try Task.checkCancellation()
         let (data, response) = try await URLSession.shared.data(for: request)
         if (response as? HTTPURLResponse)?.statusCode == 409 {
-            throw BoardError.unreadable
+            throw BoardError.unreadable(String(decoding: data, as: UTF8.self))
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw NSError(domain: "PixelBot", code: 1, userInfo: [

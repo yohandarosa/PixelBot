@@ -1,4 +1,4 @@
-"""One Laya prediction per verified grid, with opt-in iPhone input."""
+"""One policy prediction per verified grid, with opt-in iPhone input."""
 
 import json
 import secrets
@@ -12,7 +12,7 @@ from .geometry import Viewport
 from .laya_game import slide
 from .laya_probe import CASES, MODEL, predict
 from .puzzle import centered_swipe
-from .tiles import PALETTE, UnreadableBoard, classify, plausible_shade, read_grid
+from .tiles import PALETTE, UnreadableBoard, classify, plausible_shade, play_prompt, read_grid
 
 
 def interrupted_board(path):
@@ -99,7 +99,10 @@ def score_gain(before, after):
 
 
 class LayaSession:
-    def __init__(self, agent, device, log):
+    def __init__(self, agent, device, log, *, predictor=predict, policies=None, model="laya"):
+        self.policies = policies
+        self.model = model
+        self.predictor = predictor
         self.labels = Labels()
         self.colors = {}
         self.resume_hint = None
@@ -108,7 +111,7 @@ class LayaSession:
 
     def record(self, event, **fields):
         self.log(dict(time=datetime.now(timezone.utc).isoformat(), run=self.run,
-                      step=self.step, event=event, **fields))
+                      step=self.step, event=event, model=self.model, **fields))
 
     def start(self, armed, mode):
         self.run = self.pending = self.sent = self.expected = None
@@ -121,21 +124,22 @@ class LayaSession:
                 raise ValueError("Open 2048 before enabling touches")
         self.waiting_for_game = False
         self.candidate = None
+        self.opening = False
         self.step = self.previous = self.score = 0
         self.run = secrets.token_hex(16)
         self.armed = armed
         self.record("start", armed=armed)
         return dict(run=self.run)
 
-    def observe(self, run, current, received, age):
+    def observe(self, run, current, received, age, model=None):
         try:
-            return self._observe(run, current, received, age)
+            return self._observe(run, current, received, age, model)
         except Exception as error:
             if self.run:
                 self.record("step_failed", error=type(error).__name__, reason=str(error))
             raise
 
-    def _observe(self, run, current, received, age):
+    def _observe(self, run, current, received, age, model):
         if not self.run or run != self.run or self.pending or self.sent:
             raise ValueError("Inactive run or unverified swipe")
         if not (received > self.previous and 0 <= age < .2):
@@ -144,6 +148,16 @@ class LayaSession:
         start = monotonic()
         image = portrait(current)
         view = Viewport.fit(image.size, portrait=True)
+        if self.armed and self.bundle == "com.ketchapp.2048" and play_prompt(image):
+            if self.opening:
+                raise UnreadableBoard("Waiting for 2048 to open")
+            point = (view.left + view.width // 2, view.top + round(view.height * 478 / 640))
+            ticket = secrets.token_hex(16)
+            self.pending = ticket, [point], view, None, monotonic()
+            self.move = "resume"
+            return dict(point=point, paths=[[point]], viewport=asdict(view), step=self.step,
+                        captureMS=round(age * 1000), inferenceMS=0, resume=True,
+                        timestamp=str(received), ticket=ticket)
         grid = None
         if not self.step and self.resume_hint:
             candidates = {}
@@ -162,6 +176,7 @@ class LayaSession:
             grid = read_grid(image, self.colors, labels=self.labels)
         if self.expected and self.expected != grid:
             raise UnreadableBoard("Grid changed after verification")
+        self.opening = False
         read_ms = round((monotonic() - start) * 1000, 2)
         if self.waiting_for_game:
             info = request(f"/session/{self.device}/wda/activeAppInfo")
@@ -169,7 +184,15 @@ class LayaSession:
                 raise UnreadableBoard("Waiting for 2048 to return")
             self.waiting_for_game = False
             self.record("foreground_restored")
-        result = predict(self.agent, grid)
+        # A previous swipe must be verified before this observation can select
+        # another policy. Keep the same board reader, score and run identity.
+        if self.policies is not None:
+            key = self.model if model is None else model
+            policy = self.policies.get(key)
+            self.model = key
+            result = policy(grid)
+        else:
+            result = self.predictor(self.agent, grid)
         self.step += 1
         self.record("prediction", grid=grid, read_ms=read_ms, **result)
         path = centered_swipe(result["move"].title(), view)
@@ -179,7 +202,7 @@ class LayaSession:
             self.move = result["move"]
             self.pending = ticket, path, view, grid, monotonic()
         return dict(point=path[-1], paths=[path], viewport=asdict(view), step=self.step,
-                    captureMS=round(age * 1000), inferenceMS=round(result["ms"]),
+                    captureMS=round(age * 1000), inferenceMS=result["ms"], model=self.model,
                     grid=grid, probabilities=result["probabilities"], readMS=read_ms,
                     timestamp=str(received), ticket=ticket, finished=not self.armed)
 
@@ -199,7 +222,12 @@ class LayaSession:
         self.expected = grid
         image = portrait(current)
         if (not (received > self.previous and 0 <= age < .2)
-                or Viewport.fit(image.size, portrait=True) != view or read_grid(image, self.colors, labels=self.labels) != grid):
+                or Viewport.fit(image.size, portrait=True) != view):
+            raise ValueError("Grid changed or stalled. No swipe sent.")
+        if grid is None:
+            if not self.armed or self.opening or not play_prompt(image):
+                raise UnreadableBoard("Rechecking 2048 before resuming")
+        elif read_grid(image, self.colors, labels=self.labels) != grid:
             raise ValueError("Grid changed or stalled. No swipe sent.")
         self.previous = received
         start = monotonic()
@@ -211,9 +239,10 @@ class LayaSession:
             self.waiting_for_game = True
             self.record("foreground_lost")
             raise UnreadableBoard("Waiting for 2048 to return") from error
+        self.opening = grid is None
         self.sent = grid
         self.expected = None
-        self.record("sent", wda_ms=round((monotonic() - start) * 1000, 2))
+        self.record("resume_sent" if self.opening else "sent", wda_ms=round((monotonic() - start) * 1000, 2))
         return {"sent": True}
 
     def verify(self, run, current, received):
