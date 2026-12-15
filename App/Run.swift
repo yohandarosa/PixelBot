@@ -151,9 +151,9 @@ final class Run: ObservableObject {
                 do {
                     let selected = blocks ? nil : policy.rawValue
                     step = try await LiveAPI.predict(start.run, sample, model: selected)
-                } catch LiveAPI.BoardError.unreadable {
+                } catch LiveAPI.BoardError.unreadable(let reason) {
                     try Task.checkCancellation()
-                    status = "Paused · Waiting for a readable board"
+                    status = "Paused · \(reason)"
                     rejectedFrames += 1
                     if !blocks || rejectedFrames > 3 {
                         try await Task.sleep(for: .milliseconds(500))

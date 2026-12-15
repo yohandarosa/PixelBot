@@ -2,7 +2,7 @@ import Foundation
 
 /// JPEG data is encoded only for requested observations, never for every mirror update.
 enum LiveAPI {
-    enum BoardError: Error { case unreadable }
+    enum BoardError: Error { case unreadable(String) }
     struct Start: Decodable { let run: String }
     private struct TaskRequest: Encodable { let armed: Bool; let mode: String }
     private struct Observation: Encodable {
@@ -61,7 +61,7 @@ enum LiveAPI {
         try Task.checkCancellation()
         let (data, response) = try await URLSession.shared.data(for: request)
         if (response as? HTTPURLResponse)?.statusCode == 409 {
-            throw BoardError.unreadable
+            throw BoardError.unreadable(String(decoding: data, as: UTF8.self))
         }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw NSError(domain: "PixelBot", code: 1, userInfo: [

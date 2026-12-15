@@ -67,6 +67,12 @@ class LiveTests(TestCase):
             self.assertIs(policies.get("laya"), policies.get("laya"))
             loader.assert_called_once()
 
+    def test_home_thumbnail_is_not_a_playable_board(self):
+        image = Image.new("RGB", (590, 1280), PALETTE[2])
+        ImageDraw.Draw(image).rectangle((98, 416, 491, 807), fill=(187, 174, 160))
+        with self.assertRaisesRegex(UnreadableBoard, "Tap to play"):
+            read_grid(image)
+
     def test_colors(self):
         colors = list(PALETTE) + [2]*4
         grid = tuple(tuple(colors[i:i+4]) for i in range(0, 16, 4))

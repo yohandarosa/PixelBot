@@ -63,7 +63,12 @@ def read_grid(image, learned=None, *, expected=None, candidates=None, labels=Non
 
     for x in (24, 159, 295, 430, 565):
         if dist(sample(x, 678), (187, 174, 160)) > 16:
-            raise UnreadableBoard("Expected the light 2048 board")
+            # The home screen shows a smaller board above the play prompt.
+            if all(dist(sample(px, py), (187, 174, 160)) < 18
+                   for px, py in ((102, 560), (488, 560), (295, 421), (295, 802))) and (
+                    dist(sample(295, 1000), (238, 228, 217)) < 18):
+                raise UnreadableBoard("Tap to play on your iPhone to resume 2048")
+            raise UnreadableBoard("Open the full-size 2048 board in light mode")
 
     # Spend at most one Vision request per frame, even on a full board.
     vision = labels is not None and labels.ocr is not None and labels.ocr.disabled is False
