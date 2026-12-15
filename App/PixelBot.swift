@@ -46,7 +46,7 @@ struct Dashboard: View {
                 }
                 .frame(width: width)
                 if controls.showDebug {
-                    diagnostics.frame(width: width)
+                    diagnostics(width: width).frame(width: width)
                 }
             }
             .frame(width: area.size.width, height: area.size.height)
@@ -137,47 +137,94 @@ struct Dashboard: View {
         }
     }
 
-    private var diagnostics: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if run.mode != "demo" {
-                    Toggle("Preview only", isOn: $controls.previewOnly)
-                        .toggleStyle(.switch).disabled(run.running)
+    private func diagnostics(width: CGFloat) -> some View {
+        let inset = max(10, width * 0.045)
+        let side = width - 4 * inset
+        let compact = width < 345
+        let gap = min(18, max(6, (width - 228) / 8))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: gap) {
+                HStack {
+                    Text("Debug").font(.title2.weight(.semibold))
+                    Spacer()
+                    Button { controls.showDebug = false } label: {
+                        Image(systemName: "xmark").frame(width: 24, height: 24)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close Debug")
                 }
-                if run.blocks || run.mode == "laya" {
-                    Picker("Model", selection: run.blocks ? $run.blockPolicy : $run.policy) {
-                        ForEach(run.availablePolicies, id: \.self) { policy in
-                            Text(policy.title).tag(policy)
+                if run.mode != "demo" {
+                    VStack(spacing: compact ? 6 : 10) {
+                        HStack {
+                            Text("Model")
+                            Spacer()
+                            Picker("Model", selection: run.blocks ? $run.blockPolicy : $run.policy) {
+                                ForEach(run.availablePolicies, id: \.self) { policy in
+                                    Text(policy.title).tag(policy)
+                                }
+                            }
+                            .labelsHidden().pickerStyle(.menu).fixedSize()
+                            .help("Switch at the next decision. The first use loads the model.")
+                        }
+                        Divider()
+                        HStack {
+                            Text("Preview only")
+                            Spacer()
+                            Toggle("Preview only", isOn: $controls.previewOnly)
+                                .labelsHidden().toggleStyle(.switch).disabled(run.running)
                         }
                     }
-                    .pickerStyle(.menu)
-                    .help("Switch at the next decision. The first use loads the model.")
-                    if let key = run.latest?.model, let last = Run.Policy(rawValue: key) {
-                        Text("Last decision · \(last.title)")
-                            .font(.caption).foregroundStyle(.secondary)
+                    .inspectorGroup(inset, vertical: gap)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Circle().fill(run.running ? Color.mint : Color.secondary)
+                        .frame(width: 7, height: 7)
+                    Text(run.status).font(.callout).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 3)
+                if run.mode != "demo" {
+                    VStack(spacing: gap) {
+                        HStack {
+                            Text("Last decision")
+                            Spacer()
+                            if let key = run.latest?.model, let last = Run.Policy(rawValue: key) {
+                                Text(last.title).foregroundStyle(.secondary)
+                            }
+                        }
+                        .font(.callout)
+                        if run.blocks {
+                            PlacementPanel(step: run.latest, side: side)
+                        } else {
+                            LayaPanel(run: run, side: side)
+                        }
+                    }
+                    .inspectorGroup(inset, vertical: gap)
+                }
+                Text("Performance").font(.callout).foregroundStyle(.secondary)
+                    .padding(.leading, 3)
+                VStack(spacing: gap) {
+                    HStack(spacing: 4) {
+                        metric("Steps", String(run.latest?.step ?? 0))
+                        metric("Steps/s", String(format: "%.1f", run.rate))
+                        metric("Inference", run.latest.map { String(format: "%.2f ms", $0.inferenceMS) } ?? "—")
+                    }
+                    Divider()
+                    HStack(spacing: 4) {
+                        metric("MJPEG FPS", run.streamFPS > 0 ? String(format: "%.1f", run.streamFPS) : "—")
+                        metric("Frame gap", milliseconds(run.arrivalGapMS))
+                        metric("Mac delay", milliseconds(run.deliveryMS))
                     }
                 }
-                Text(run.status).font(.headline).textSelection(.enabled)
-                Divider()
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), spacing: 14) {
-                    metric("STEPS", String(run.latest?.step ?? 0))
-                    metric("STEPS / S", String(format: "%.1f", run.rate))
-                    metric("MJPEG FPS", String(format: "%.1f", run.streamFPS))
-                    metric("FRAME GAP", milliseconds(run.arrivalGapMS))
-                    metric("MAC DELAY", milliseconds(run.deliveryMS))
-                    metric("INFERENCE", run.latest.map { String(format: "%.2f ms", $0.inferenceMS) } ?? "—")
-                }
-                if run.blocks {
-                    PlacementPanel(step: run.latest)
-                } else if run.mode == "laya" {
-                    Text("Score gained  +\(run.scoreGained)").monospacedDigit()
-                    LayaPanel(run: run)
-                }
+                .inspectorGroup(inset, vertical: gap)
             }
-            .padding(8)
+            .padding(inset)
+            .frame(width: width)
         }
-        .frame(maxWidth: .infinity)
-        .background(Color(white: 0.105), in: .rect(cornerRadius: 18))
+        .background(Color(white: 0.065))
+        .overlay(alignment: .leading) { Divider() }
     }
 
     private func milliseconds(_ value: Double?) -> String {
@@ -185,10 +232,22 @@ struct Dashboard: View {
     }
 
     private func metric(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(spacing: 4) {
             Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.monospacedDigit().bold())
+            Text(value).font(.body.monospacedDigit().weight(.medium))
         }
+        .lineLimit(1).minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private extension View {
+    func inspectorGroup(_ inset: CGFloat, vertical: CGFloat) -> some View {
+        self.frame(maxWidth: .infinity)
+            .padding(.horizontal, inset)
+            .padding(.vertical, vertical)
+            .background(Color(white: 0.125), in: .rect(cornerRadius: 15))
+            .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.055)) }
     }
 }
 
@@ -220,50 +279,49 @@ struct CursorLayer: View {
 
 private struct LayaPanel: View {
     @ObservedObject var run: Run
+    let side: CGFloat
     private let keys = ["up", "down", "left", "right"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("BOARD READOUT").font(.caption.bold()).foregroundStyle(.secondary)
-            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                ForEach(0..<4, id: \.self) { row in
-                    GridRow {
-                        ForEach(0..<4, id: \.self) { col in
-                            tile(row, col)
-                        }
+        let size = (side - 12) / 4
+        HStack {
+            Text(run.direction).font(.title3.bold()).foregroundStyle(.mint)
+            Spacer()
+            Text("Score +\(run.scoreGained)").monospacedDigit()
+        }
+        Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+            ForEach(0..<4, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<4, id: \.self) { col in
+                        tile(row, col, size: size)
                     }
                 }
             }
-            HStack {
-                Text(run.direction).font(.title2.bold()).foregroundStyle(.mint)
-                Spacer()
-                Text("\(run.decisionCount)").monospacedDigit()
-            }
+        }
+        LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 7) {
             ForEach(keys, id: \.self) { key in
-                let value = run.latest?.probabilities?[key] ?? 0
-                HStack {
-                    Text(key.capitalized).frame(width: 44, alignment: .leading)
-                    ProgressView(value: value).tint(.mint)
-                        .animation(.easeOut(duration: 0.15), value: value)
-                    Text(String(format: "%.1f%%", value * 100))
-                        .monospacedDigit().frame(width: 58, alignment: .trailing)
+                let value = run.latest?.probabilities?[key]
+                VStack(spacing: 3) {
+                    HStack {
+                        Text(key.capitalized)
+                        Spacer()
+                        Text(value.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                    ProgressView(value: value ?? 0).tint(.mint)
                 }
             }
-            Divider()
-            Text(String(format: "Read %.1f ms   ·   %.1f FPS", run.latest?.readMS ?? 0, run.streamFPS))
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
-        .padding(18)
-        .frame(width: 244)
-        .background(.white.opacity(0.05), in: .rect(cornerRadius: 18))
     }
 
-    private func tile(_ row: Int, _ col: Int) -> some View {
+    private func tile(_ row: Int, _ col: Int, size: CGFloat) -> some View {
         let grid = run.displayedGrid ?? []
         let value = grid.count > row && grid[row].count > col ? grid[row][col] : 0
         return Text(value == 0 ? "" : String(value))
-            .font(.system(.body, design: .rounded).bold())
-            .frame(width: 48, height: 48)
+            .font(.system(size: size * 0.32, weight: .semibold, design: .rounded))
+            .lineLimit(1).minimumScaleFactor(0.55)
+            .frame(width: size, height: size)
             .foregroundStyle(.white)
             .background(value == 0 ? Color.white.opacity(0.06) : Color.teal.opacity(0.65),
                         in: .rect(cornerRadius: 7))
@@ -272,33 +330,41 @@ private struct LayaPanel: View {
 
 private struct PlacementPanel: View {
     let step: Step?
+    let side: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("MODEL PLACEMENT").font(.caption.bold()).foregroundStyle(.secondary)
-            if let move = step?.placement, let board = step?.grid {
-                Text("Piece \(move.slot + 1)").font(.title.bold()).foregroundStyle(.mint)
-                Grid(horizontalSpacing: 3, verticalSpacing: 3) {
-                    ForEach(0..<8, id: \.self) { row in
-                        GridRow {
-                            ForEach(0..<8, id: \.self) { col in
-                                let target = move.cells.contains([row, col])
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(target ? Color.mint : Color.white.opacity(board[row][col] == 1 ? 0.6 : 0.08))
-                                    .frame(width: 23, height: 23)
-                            }
-                        }
-                    }
-                }
-                Text("Row \(move.row + 1) · Column \(move.col + 1)")
-                Text("Expected clears  +\(move.lines)").foregroundStyle(.secondary)
-            } else {
-                Text("Open a Classic board on the iPhone, then press Start to preview the next placement.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        let size = (side - 21) / 8
+        let move = step?.placement
+        HStack {
+            Text(move.map { "Piece \($0.slot + 1)" } ?? "Waiting for a move")
+                .font(.title3.bold()).foregroundStyle(move == nil ? Color.secondary : .mint)
+            Spacer()
+            if let move {
+                Text(move.lines == 1 ? "1 line" : "\(move.lines) lines")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .help("Expected line clears")
             }
         }
-        .padding(18).frame(width: 244, alignment: .leading)
-        .background(.white.opacity(0.05), in: .rect(cornerRadius: 18))
+        Grid(horizontalSpacing: 3, verticalSpacing: 3) {
+            ForEach(0..<8, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<8, id: \.self) { col in
+                        let target = move?.cells.contains([row, col]) == true
+                        let occupied = step?.grid?[row][col] == 1
+                        RoundedRectangle(cornerRadius: size * 0.14)
+                            .fill(target ? Color.mint : Color.white.opacity(occupied ? 0.66 : 0.08))
+                            .frame(width: size, height: size)
+                    }
+                }
+            }
+        }
+        if let move {
+            Text("Row \(move.row + 1) · Column \(move.col + 1)")
+                .monospacedDigit().foregroundStyle(.secondary)
+        } else {
+            Text("Open a Classic board and press Start.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
 
