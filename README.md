@@ -112,9 +112,14 @@ and time to the next move after each clear.
 **Preview the UI** by opening [PixelBot.xcodeproj](PixelBot.xcodeproj) in Xcode,
 pressing Run and selecting **Simulation**. This uses a synthetic cursor and needs no phone.
 
-**For live play**, use an Apple Silicon Mac with macOS 15+, Xcode and an
-unlocked iPhone over USB. Install 2048 on the phone and open the classic light
-board. PixelBot runs on the Mac. Xcode installs WebDriverAgentRunner on the phone.
+**For live play**, connect an unlocked iPhone over USB to an Apple Silicon
+Mac with macOS 15+ and Xcode. Install one of these games from the App Store.
+
+- **[2048](https://apps.apple.com/us/app/2048/id840919914)** by Ketchapp — open the classic light 4 × 4 board in portrait.
+- **[Block Blast!](https://apps.apple.com/us/app/block-blast/id1617391485)** by Hungry Studio — open Classic mode and follow the [Block Blast setup](docs/SETUP.md#1-prepare-the-mac).
+
+The commands below are for **2048**. PixelBot runs on the Mac.
+Xcode installs WebDriverAgentRunner on the iPhone.
 
 ```sh
 brew install uv libusbmuxd
