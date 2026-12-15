@@ -66,6 +66,11 @@ def piece(region, origin, pitch):
             cx = round(x[0]+(c+.5)*w/cols)
             cy = round(y[0]+(r+.5)*h/rows)
             fraction = region[cy-4:cy+5, cx-4:cx+5].mean()
+            # JPEG can blend the bevel into the background on small gold tiles.
+            if .18 < fraction < .8 and pitch < 16:
+                core = region[cy-3:cy+4, cx-3:cx+4].mean()
+                if core >= .8:
+                    fraction = core
             if .18 < fraction < .8:
                 raise ValueError("Ambiguous piece")
             if fraction >= .8:

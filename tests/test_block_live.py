@@ -43,6 +43,19 @@ def results(play=True):
 
 
 class BlockTests(TestCase):
+    def test_small_tray_tile_with_compressed_bevel(self):
+        import numpy as np
+        from pilot.block_vision import piece
+
+        mask = np.zeros((32, 32), dtype=bool)
+        mask[8:23, 8:23] = True
+        mask[11:21, 11:21] = False
+        mask[13:20, 13:20] = True
+        self.assertEqual(piece(mask, (0, 0), 15)[0], ((0, 0),))
+        mask[13:16, 13:20] = False
+        with self.assertRaisesRegex(ValueError, "Ambiguous piece"):
+            piece(mask, (0, 0), 15)
+
     def test_asymmetric_shadow_after_tray_refill(self):
         image = Image.new("RGB", (300, 651), (194, 130, 60))
         draw = ImageDraw.Draw(image)
