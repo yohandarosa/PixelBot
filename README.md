@@ -1,98 +1,244 @@
 <div align="center">
   <img src="App/Assets.xcassets/Robot.imageset/robot.png" width="104" alt="PixelBot, a white robot with a tilted black visor and a red joystick">
   <h1>PixelBot</h1>
-  <p><strong>A Mac watches a real iPhone, chooses a move and plays it over USB.</strong></p>
-  <p>SwiftUI · Python · Local inference · WebDriverAgent</p>
-  <p><a href="#one-move-up-close">How it works</a> · <a href="docs/MODELS.md">Models &amp; licenses</a> · <a href="#run-it-locally">Quick start</a> · <a href="#set-up-with-a-coding-agent">Agent setup</a> · <a href="#what-made-it-faster">Benchmarks</a> · <a href="#inside-the-repository">Code map</a></p>
+  <p><strong>A local AI agent that plays puzzle games on a real iPhone.</strong></p>
+  <p>Computer vision · Imitation learning · Reinforcement learning · SwiftUI · XCTest</p>
+  <p><a href="#designing-the-agent">Agent design</a> · <a href="#evaluating-the-agent">Evaluation</a> · <a href="#playtesting-a-game-build">Playtesting</a> · <a href="#run-it-locally">Quick start</a> · <a href="#set-up-with-a-coding-agent">Agent setup</a> · <a href="docs/MODELS.md">Models &amp; licenses</a></p>
 </div>
 
-**29 confirmed placements in 60 seconds** on a physical iPhone playing Block Blast.
-The model took about a millisecond to choose a move. So why did playing it take
-about two seconds?
+**In Block Blast, the model picked a move in about 1 ms. PixelBot verified 29 placements in a minute on a real iPhone.**
+Where did the other two seconds per move go?
 
-A puzzle simulator can hand an agent the exact board after every move.
-An iPhone shows an animation. Blocks flash, rows disappear, new pieces grow
-into place, and sometimes the entire color scheme changes. Sending the next
-gesture too early can pick up the wrong piece.
+I built PixelBot to study the gap between a model picking an action and an
+agent getting it right on a physical device. A SwiftUI app on the Mac
+receives a live video feed from the iPhone over USB. A local Python service reads the board
+and runs a policy, a model that chooses a move from the board state. The Mac then sends a swipe or drag to the phone
+and watches the game respond. The screen is the only source of game state.
 
-I built PixelBot to find out how far two small, specialized agents could
-get with screen pixels as their only source of game state. The Mac handles
-vision and inference locally. The phone runs the game and a signed test
-runner. This is a developer demo for macOS 15+, with no App Store release planned.
+**My contribution is the agent harness.** I designed the board readers,
+integrated two pretrained policies, built the gesture and verification loop,
+and measured where it failed. I built the Mac app so I could inspect a
+decision before letting the agent touch the phone. I used Astra as a coding
+assistant. The [model guide](docs/MODELS.md) credits the authors who trained
+the policies.
 
-> **Educational use.** I built PixelBot as a strictly non-commercial experiment
-> to learn how agents observe, decide and recover from mistakes. I earn no
-> money from it. Please keep experiments out of competitive play, leaderboards
-> and reward systems. Use live input only where automation is allowed.
-> Educational intent alone grants no permission to automate a game.
+> **Educational use only.** This is a non-commercial experiment in building
+> and evaluating agents. Use it only where automation is permitted. Keep it
+> out of competitions, leaderboards and reward systems.
 
-## Why hyper-casual games?
+## Designing the agent
 
-In a hyper-casual puzzle, you can often explain a move in one sentence.
-Drag a piece into a gap. Swipe two matching tiles together. The interesting
-engineering question is how a machine knows when the screen is ready for
-the next move. A line clear, a new theme or a full-screen ad can each
-change thousands of pixels. Only some of those changes mean the move worked.
+### Can a model read the board and still get the move wrong?
 
-### What I built
+My first 2048 experiments asked a vision model to read a 2048 screenshot and choose
+a swipe. It correctly placed two 2s in the same column, then claimed a right
+swipe would merge them. That move slides both tiles sideways. They stay in
+separate rows.
 
-I built the **agent harness** with Astra as my coding assistant. The harness
-is the software around the trained policies. It turns video frames into
-observations, asks a policy for a move, translates that move into a touch
-and checks what happened on the phone. It also handles cancellation,
-recovery and timing. The SwiftUI dashboard makes that loop visible.
+I split the problem into three questions I could test independently.
 
-You can see the boundary in the [Block Blast session](pilot/block_live.py).
-The [policy adapter](pilot/block_policy.py) returns a piece, an anchor and
-an expected grid. The harness decides whether that proposal is still safe
-to send and whether the next frame confirms it.
-
-## One move up close
-
-Imagine dragging the last piece in the tray into a gap that completes a row.
-The game accepts the move and starts a celebration. For a moment every cell
-looks occupied. What should the agent do?
+| Question | How I test it |
+| --- | --- |
+| Did the agent see the right board? | Compare the phone mirror with the reconstructed grid in Debug. |
+| Did it choose a useful action? | Give the policy a known board and evaluate its moves in a simulator. |
+| Did the phone execute that action? | Compare a fresh frame with the expected grid and tray after the gesture. |
 
 ```mermaid
-flowchart LR
-    A["iPhone screen"] -->|MJPEG| B["Read grid and pieces"]
-    B --> C["Local policy"]
-    C --> D["Check fresh frame"]
-    D -->|Same board| E["Send one gesture"]
-    D -->|Changed| B
-    E --> F["Verify result"]
-    F -->|Confirmed| B
-    F -->|Animating| F
+flowchart TD
+    A["iPhone · latest frame"] --> B["Vision · reconstruct the board"]
+    B --> C["Policy · rank possible moves"]
+    C --> D{"Does a newer frame still match?"}
+    D -->|No| A
+    D -->|Yes| E["XCTest · send one gesture"]
+    E --> F{"Does the observed outcome match?"}
+    F -->|Yes| A
+    F -->|Still animating| G["Read another frame"]
+    G --> F
 ```
 
-1. **Read the scene.** The Mac converts the latest frame into an 8 × 8 grid
-   and up to three piece shapes. On a settled board every row and column
-   has at least one gap. That constraint helps identify the empty surface
-   even when the game switches from navy to lilac.
-2. **Choose a placement.** The PPO actor scores legal combinations of piece
-   and position. The Debug panel highlights its choice in mint. The line
-   count is a prediction until the iPhone shows the result.
-3. **Translate the move.** A piece floats above the finger and travels
-   farther than the finger does. PixelBot compensates for that offset,
-   maps the path into iPhone points and checks a newer frame before sending
-   one drag. A stale board invalidates the single-use ticket.
-4. **Wait for evidence.** The grid must match the predicted result. On a
-   refill, two matching observations at least 120 ms apart must confirm the
-   new tray. PixelBot can prepare a move during the animation. It discards
-   that choice if the grid, pieces or combo differ.
+### Two policies, two ways to represent a game
 
-The same loop drives two games. Each policy chooses its own moves. The
-surrounding code reads pixels, checks state transitions and executes input.
+**2048 · Imitation learning.** [Laya-2048](pilot/laya_probe.py) learned
+from games labeled by an expectimax search algorithm. I serialize the 16
+tile values as four lines of text. One inference pass ranks four directions.
+PixelBot takes the highest-ranked direction, even if it is a poor move.
+The [game rules](pilot/laya_game.py) let me replay the chosen swipe and
+check that the observed board contains the expected merges and one new tile.
+The reader learns digit templates from verified boards, which helps it
+recognize tiles when colors change.
 
-| Game | What the model sees | What it chooses | What confirms the move |
-| --- | --- | --- | --- |
-| Block Blast Classic | Occupancy, tray shapes and combo estimate | Piece and anchor cell | Expected grid and remaining pieces |
-| 2048 | A 4 × 4 grid of tile values | One of four directions | Expected slide and merges plus one new tile |
+**Block Blast · Reinforcement learning.** The [PPO adapter](pilot/block_policy.py)
+encodes the board as five 8 × 8 planes. One records occupancy, three describe
+the available pieces and one carries the estimated combo. Three tray slots
+times 64 anchors give **192 candidate placements**. The adapter masks illegal
+placements and takes the highest remaining score from the upstream actor,
+which combines learned scores with a lookahead prior. It also computes the
+grid that should remain after any completed lines disappear.
 
-For 2048, the reader combines a color palette with digit masks learned
-from verified boards. Apple Vision can help identify unfamiliar tiles.
-If its time budget expires, the other readers keep working. The score
-counter estimates points gained during the current run.
+That predicted grid gives the agent a way to check its own work. If the
+last piece was played, the next three shapes are unknown. PixelBot waits
+for two matching reads of the new tray at least 120 ms apart before
+accepting the refill. It can prepare the next move early and reuse it only
+if the grid, pieces and combo match.
+
+### A failure I could reproduce
+
+On a wood-themed board, the agent placed a blue 3 × 3 square in the lower
+right corner. The score rose by nine. PixelBot kept reporting
+`Waiting for lines to clear` even though the move completed no lines.
+
+The compressed stream made the lower shadow look like part of the board.
+The reader sampled the rim and classified the bottom row as full. I changed
+the [reader](pilot/block_vision.py) to locate the upper and lower edges
+independently when the first read fails. The corrected reader recovered the
+grid and all three tray shapes on **15 of 15 frames from that scene**.
+I added a [synthetic regression test](tests/test_block_live.py) for the
+asymmetric shadow.
+
+## Evaluating the agent
+
+### How much does the first move tell us?
+
+In the [2048 probe](pilot/laya_probe.py), I rotated two starting boards
+through four orientations. On the board with an adjacent pair of 2s, Laya
+passed up the immediate merge **four times out of four**. On the board
+with a blocked direction, all four choices moved tiles.
+
+Should I reject the model for missing that first merge? I ran the same
+two starting positions for up to 3,000 moves each, with seed 42 and no
+solver correcting the policy.
+
+| Starting position | First choice at 0° | Moves completed | Largest tile | Score gained |
+| --- | --- | ---: | ---: | ---: |
+| Vertical pair | Left | 3,000 | 4,096 | 66,784 |
+| Left blocked | Right | 3,000 | 4,096 | 66,936 |
+
+Both **simulations** reached the move limit. An immediate merge turned out
+to be a poor acceptance test for this policy. Two runs with one seed are
+too few to estimate a win rate. To repeat the experiment after setup,
+run `./scripts/laya.sh` for the rotations, then
+`./scripts/laya.sh --moves 3000 --seed 42` for the longer runs.
+
+### What limits throughput on a real iPhone?
+
+I counted a placement only when the screen matched the expected result.
+A successful WebDriverAgent (WDA) response just tells me the gesture was sent.
+
+| Experiment | Observation | Decision |
+| --- | --- | --- |
+| Three 15-second stream profiles | 18.5 FPS with a 77 ms worst gap versus 20 FPS with a 228 ms gap | Request 20 FPS, 50% scale and 50% JPEG quality |
+| WDA animation wait | Calls near 3.2 s fell to about 1.25 s in one trial | Disable the extra wait for the Block Blast launcher and verify visually |
+| Two drag transports | Median 910 ms for W3C and 975 ms for native, with 10/10 placements confirmed for each | Keep W3C as the default |
+| Fresh-frame verification | Mean confirmation fell from 1,144 to 1,033 ms on 17 recordings | Consume new frames immediately during ordinary animations |
+| Preparing the next move early | On the same recordings, the next drag was ready 124 ms earlier on average | Reuse the proposal only after verification |
+
+#### Where did the time go?
+
+In the first live run below, a confirmed placement took about **2.07 seconds**
+on average (60 seconds divided by 29 placements). About **0.91 seconds**
+went to the device call and **0.66 seconds** to visual confirmation.
+The remaining time includes work between moves. With inference around
+1 ms, even eliminating it entirely would barely change the pace.
+
+Two optimizations targeted those delays. I replaced an extra wait in the
+device driver with a check of the actual board, then prepared the next
+proposal while the screen was still settling. Only a matching observation
+lets the harness reuse that work.
+
+#### Did the faster replay improve live play?
+
+| 60-second run | Confirmed placements | Mean WDA time | Mean visual confirmation |
+| --- | ---: | ---: | ---: |
+| Before early inference | 29 | 913 ms | 662 ms |
+| With early inference | 29 | 915 ms | 896 ms |
+
+**Throughput stayed flat.** The second run prepared 28 of 31 proposals
+early, but spent more time waiting for the board to settle. The live trials
+used different boards. The replay comparison used identical recorded frames,
+local inference and mocked touch dispatch. An additional recording ended on
+an ad. Neither replay path authorized a gesture on that screen.
+
+### Run the probes and measure a session
+
+After [setup](#run-it-locally), run the stream comparison with WDA active
+and the live app closed. The policy benchmarks run without a phone.
+Review [permissions](docs/MODELS.md) before running the Block Blast installer.
+
+```sh
+./scripts/stream.sh --compare
+./scripts/laya.sh --moves 200 --seed 42
+./scripts/blockblast.sh
+```
+
+For a live measurement, start a timer and count only new
+`verify` entries with `changed: true` and `stepMS` over 60 seconds in
+`.local/logs/blocks.jsonl`. This excludes replay taps and proposed moves.
+The 2048 log is `.local/logs/laya.jsonl`.
+
+<details>
+<summary>Timing fields and calibration</summary>
+
+- `foregroundMS`, `windowMS` and `actionsMS` break down the WDA calls.
+  `wdaMS` covers the entire dispatch, including device checks.
+- `verifyMS` measures time from WDA return to visual confirmation.
+  `stepMS` covers proposal preparation through confirmation. Gaps between
+  steps also count toward wall-clock throughput.
+- The default drag uses an 80 ms pickup, a 200 ms linear movement and a
+  140 ms hold. Set `PIXELBOT_BLOCK_SLOW=1` for the original 640 ms gesture
+  or `PIXELBOT_BLOCK_NATIVE=1` to try native velocity-based dragging. Slow
+  mode takes precedence. A transport failure never triggers a second touch.
+- The reference phone measured 393 × 852 points. Its Classic board used
+  1.5× finger travel and a 2.25-cell lift. Set `PIXELBOT_BLOCK_LIFT` between
+  0 and 3 to adjust the lift. Preview first.
+- Launching with `--blockblast` disables the WDA animation wait until the
+  launcher exits, including game switches. Normal exit and Ctrl+C restore
+  the original settings.
+
+</details>
+
+## Playtesting a game build
+
+Hyper-casual games are a useful place to test an agent. The controls are
+simple enough to describe in a sentence, but a single move can trigger a
+combo, a celebration and a new set of pieces. A team working on its own
+game could use the same approach to investigate a release question.
+
+**Suppose a designer lengthens the line-clear animation. Can the agent
+still place the next piece at the same pace?**
+
+1. Start from a known board with a nearly full row and one piece left.
+   Repeat on the previous build using the same phone, policy, capture
+   settings and, if the game supports it, random seed.
+2. Check that the selected piece landed, the row disappeared and the tray
+   refilled. Record time to confirmation, retries and confirmed moves per
+   minute. Review any stalls against the reconstructed board.
+3. Compare several runs. If gesture time stays flat but confirmation time
+   rises, inspect the animation and the reader before attributing the
+   difference to the game.
+
+This is a proposed QA workflow. PixelBot currently logs moves and timings
+for two supported layouts. A new game needs its own reader, policy adapter
+and outcome checks. These timings include USB, XCTest and image processing.
+Use them to identify a scenario worth profiling in Instruments. Stream FPS
+alone cannot tell you the game's rendering frame rate.
+
+## Controlling a physical iPhone
+
+The [SwiftUI app](App/PixelBot.swift) keeps the phone mirror clear while
+**Debug** (⌘D) shows what the policy sees. In **Preview only**, a developer
+can compare the proposed placement or swipe with the real board before
+enabling input. Two details mattered on hardware.
+
+- **Where should the finger go?** In Block Blast, the piece floats above
+  the finger and travels about 1.5 times as far on the reference phone.
+  I [invert that motion](pilot/block_vision.py) around the pickup point
+  and convert the result to iPhone points. Dragging directly to the target
+  cell can overshoot it.
+- **Is the decision still valid?** The [Mac controller](App/Run.swift)
+  requests a newer frame before dispatch. The [Block Blast session](pilot/block_live.py)
+  rejects frames aged 200 ms or more and expires a drag ticket after one
+  second. The [device layer](pilot/device.py) checks the foreground app.
+  Stop cancels future submissions. A gesture already in XCTest can finish.
 
 ## Models and downloads
 
@@ -187,8 +333,8 @@ download needs an internet connection. Dependencies, weights and logs
 stay under the ignored `.local/` directory.
 
 To inspect a decision before connecting a phone, run
-`./scripts/laya.sh --moves 200 --seed 42`. Watch how the largest tile
-changes over 200 simulated moves.
+`./scripts/laya.sh --moves 200 --seed 42`. Compare the final scores and largest
+tiles after up to 200 moves per starting position.
 
 For both games, use `./scripts/setup.sh --all` (also the default with no
 arguments). If 2048 is already installed, add the second policy with
@@ -218,7 +364,8 @@ arguments). If 2048 is already installed, add the second policy with
 ./scripts/live.sh --blockblast
 ```
 
-Without a flag the launcher defaults to Block Blast. Run one launcher at a time. It builds PixelBot, forwards ports 8100 and
+Without a flag the launcher defaults to Block Blast. Run one launcher at a
+time. It builds PixelBot, forwards ports 8100 and
 9100 over USB and starts the Python service on `127.0.0.1:8766`.
 
 Open **Debug** (⌘D) and enable **Preview only** before pressing **Start**
@@ -247,85 +394,11 @@ games disarms input. Quit the app or press Ctrl+C to end the session.
 When finished, stop PixelBot, quit the launcher and stop the test in
 Xcode (⌘.). Disconnect the phone when the test runner has stopped.
 
-## What made it faster
-
-I measured the time from choosing a move to seeing it confirmed. A successful
-HTTP response alone says nothing about whether the piece landed correctly.
-
-| Experiment | Observation | Decision |
-| --- | --- | --- |
-| Three 15-second stream profiles | 18.5 FPS with a 77 ms worst gap versus 20 FPS with a 228 ms gap | Request 20 FPS, 50% scale and 50% JPEG quality |
-| WDA animation wait | Calls near 3.2 s fell to about 1.25 s in one trial | Disable the extra wait for the Block Blast launcher and verify visually |
-| Two drag transports | Median 910 ms for W3C and 975 ms for native, with 10/10 placements confirmed for each | Keep W3C as the default |
-| Fresh-frame verification | Mean confirmation fell from 1,144 to 1,033 ms on 17 recordings | Consume new frames immediately during ordinary animations |
-| Preparing the next move early | On the same recordings, the next drag was ready 124 ms earlier on average | Reuse the proposal only after verification |
-
-### Where did the time go?
-
-In the first live run below, a confirmed placement took about **2.07 seconds**
-on average (60 seconds divided by 29 placements). About **0.91 seconds**
-went to the device call and **0.66 seconds** to visual confirmation.
-The remaining time includes work between moves. With inference around
-1 ms, even eliminating it entirely would barely change the pace.
-
-Two optimizations targeted those delays. I replaced an extra wait in the
-device driver with a check of the actual board, then prepared the next
-proposal while the screen was still settling. Only a matching observation
-lets the harness reuse that work.
-
-### Did the faster replay improve live play?
-
-| 60-second run | Confirmed placements | Mean WDA time | Mean visual confirmation |
-| --- | ---: | ---: | ---: |
-| Before lookahead | 29 | 913 ms | 662 ms |
-| With lookahead | 29 | 915 ms | 896 ms |
-
-**Throughput stayed flat.** The second run prepared 28 of 31 proposals
-early, but spent more time waiting for the board to settle. The live trials
-used different boards. The replay comparison used identical recorded frames,
-local inference and mocked touch dispatch. An additional recording ended on
-an ad. Neither replay path authorized a gesture on that screen.
-
-### Reproduce the measurements
-
-```sh
-./scripts/stream.sh --compare
-./scripts/laya.sh --moves 200 --seed 42
-./scripts/blockblast.sh
-```
-
-Run the stream comparison with WDA active and the live app closed. The
-policy benchmarks run without a phone. To measure live throughput, count
-`verify` entries with `changed: true` and `stepMS` over 60 seconds in
-`.local/logs/blocks.jsonl`. This excludes replay taps and proposed moves.
-The 2048 log is `.local/logs/laya.jsonl`.
-
-<details>
-<summary>Timing fields and calibration</summary>
-
-- `foregroundMS`, `windowMS` and `actionsMS` break down the WDA calls.
-  `wdaMS` covers the entire dispatch, including device checks.
-- `verifyMS` measures time from WDA return to visual confirmation.
-  `stepMS` covers proposal preparation through confirmation. Gaps between
-  steps also count toward wall-clock throughput.
-- The default drag uses an 80 ms pickup, a 200 ms linear movement and a
-  140 ms hold. Set `PIXELBOT_BLOCK_SLOW=1` for the original 640 ms gesture
-  or `PIXELBOT_BLOCK_NATIVE=1` to try native velocity-based dragging. Slow
-  mode takes precedence. A transport failure never triggers a second touch.
-- The reference phone measured 393 × 852 points. Its Classic board used
-  1.5× finger travel and a 2.25-cell lift. Set `PIXELBOT_BLOCK_LIFT` between
-  0 and 3 to adjust the lift. Preview first.
-- Launching with `--blockblast` disables the WDA animation wait until the
-  launcher exits, including game switches. Normal exit and Ctrl+C restore
-  the original settings.
-
-</details>
-
 ## Inside the repository
 
 | Start here | Responsibility |
 | --- | --- |
-| [PixelBot.swift](App/PixelBot.swift) | SwiftUI mirror, placement overlay and controls |
+| [PixelBot.swift](App/PixelBot.swift) | SwiftUI mirror, Debug panel and controls |
 | [Run.swift](App/Run.swift) · [MJPEG.swift](App/MJPEG.swift) | Cancellation, fresh frames and verification cadence |
 | [LiveAPI.swift](App/LiveAPI.swift) · [live.py](pilot/live.py) | Loopback protocol and session routing |
 | [block_vision.py](pilot/block_vision.py) · [block_policy.py](pilot/block_policy.py) | Grid extraction and PPO inference |
