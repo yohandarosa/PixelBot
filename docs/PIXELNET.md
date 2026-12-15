@@ -1,0 +1,143 @@
+# PixelNet · Distilling a 2048 policy on a Mac
+
+Can a small network learn useful moves from Laya's four direction scores?
+This is a supervised distillation experiment. The student starts from
+random weights. It never sees a screenshot or a human demonstration.
+
+## First experiment
+
+Laya generated 11,133 valid decisions across 72 simulated games capped
+at 160 moves. The split kept 9,842 examples for training and 1,251 for
+validation after removing 40 overlapping validation rows.
+
+| Width | Parameters | Core ML size | Median CPU inference | Validation agreement | iPhone log agreement |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 46,980 | 193 KB | 0.029 ms | 67.2% | 40.7% |
+| 76 | 248,676 | 1.00 MB | 0.043 ms | 69.1% | 41.8% |
+| 156 | 1,022,116 | 4.09 MB | 0.065 ms | 70.9% | 42.7% |
+
+Size is the sum of package files in decimal units. Latency covers single-board
+encoding, Core ML prediction and logit extraction on the Mac. It excludes
+model loading, vision, choosing a legal direction and sending touches.
+
+### Does better imitation produce better games?
+
+| Policy | Median score on 9 validation seeds, up to 160 moves | Median score on 20 new seeds, up to 1,000 moves |
+| --- | ---: | ---: |
+| Laya (recorded teacher) | 2,100 | Unmeasured |
+| Random legal move | 748 | 794 |
+| PixelNet 32, raw | 408 | 448 |
+| PixelNet 32, legal mask | 1,528 | **2,550** |
+| PixelNet 76, raw | 1,220 | 726 |
+| PixelNet 76, legal mask | 1,656 | 2,040 |
+| PixelNet 156, raw | 508 | 514 |
+| PixelNet 156, legal mask | 1,780 | 2,142 |
+
+The short runs use Core ML for the students and the longer runs use
+PyTorch. The two columns have different seeds and budgets. Compare policies
+within a column. I picked width 32 for the experimental launcher because
+it was smallest and had the best masked median on the longer runs. That
+selection makes these runs exploratory. A fresh test set is needed to
+estimate performance after model selection.
+
+Two limitations stand out. Without the legal mask, every student's median
+fell below random legal play. Also, the largest tile in the generated
+inputs was 256. Of 919 distinct verified decisions in earlier iPhone logs,
+684 involved tiles worth at least 512. The 32-channel student agreed with
+Laya on just 34.8% of those late boards. Longer teacher games are the next
+experiment. The live logs contain private session data and stay local.
+
+### Learning curve for width 32
+
+Lower validation KL means a closer match to Laya's direction distribution.
+Epoch zero is the untrained model.
+
+```mermaid
+xychart-beta
+    x-axis "Epoch" [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    y-axis "Validation KL" 0 --> 0.9
+    line [0.817, 0.534, 0.462, 0.432, 0.398, 0.381, 0.375, 0.382, 0.350, 0.341, 0.339, 0.335, 0.331, 0.332, 0.330, 0.345, 0.330, 0.324, 0.344, 0.322, 0.321]
+```
+
+## Reproduce the experiment
+
+Use the [2048 setup](../README.md#run-it-locally) first. These commands
+run from the repository root without a phone.
+
+```sh
+./scripts/pixelnet.sh generate --games 64 --moves 160 --batch 16
+./scripts/pixelnet.sh generate --start 64 --games 8 --moves 160 --batch 8
+./scripts/pixelnet.sh train
+./scripts/pixelnet.sh evaluate
+./scripts/pixelnet.sh export
+./scripts/pixelnet.sh compare
+.local/laya-env/bin/python -m unittest pixelnet.test_policy
+```
+
+[Generation](../pixelnet/generate.py) starts each game with two random
+tiles and a dedicated random seed. Laya receives the same text and
+question as in live play. Each record stores the board, the four teacher
+probabilities in up/down/left/right order, the chosen move and the score
+gain. A game stops at a no-op or the move limit. Only moves that changed
+the grid enter the dataset. This omits the teacher's failures. Laya's
+temperature warning also means its scores may be poorly calibrated.
+
+The generator writes completed games under `.local/pixelnet/games-160/`
+and skips existing seeds on restart. Training reads every game in that
+folder. Use a fresh folder for a different teacher. For longer trajectories,
+use a new move limit and pass its folder to `train --data`.
+
+## What the student learns
+
+Each tile becomes a one-hot vector of length 16. Zero represents an empty
+cell. Powers of two use their base-2 exponent, capped at 15. Two 3 × 3
+convolutions capture local patterns. A dense layer sees all 16 positions
+so it can distinguish corners. The final layer produces four logits.
+
+[Training](../pixelnet/train.py) minimizes cross-entropy against the full
+teacher distribution. AdamW uses a learning rate of 0.002, batches of 128
+and a fixed initialization seed of 42. Every eighth game (seeds 7, 15, 23 and so on) goes
+to validation. Exact matches with training boards are removed from validation.
+The checkpoint with the lowest validation KL divergence wins within each run.
+
+Try other capacities with `train --width 76 --output .local/pixelnet/w76`.
+Pass the same output path to evaluate, export and compare. Keep the default
+`.local/pixelnet/run/` for the live launcher.
+
+## What to measure
+
+- **Imitation.** The learning curve in `training.json` starts before the
+  first update. Lower KL means the student better matches the full teacher
+  distribution. Agreement counts matching top choices.
+- **Autonomous play.** `evaluate` runs the PyTorch student on 20 new seeds
+  starting at 100000, up to 1,000 moves each. Raw play stops at the first
+  ineffective swipe. Masked play excludes impossible moves and keeps the
+  model's ranking among the remaining directions. A random legal policy
+  gives a baseline on those same seeds.
+- **Matched starts.** `compare` runs Core ML against recorded teacher
+  trajectories and random legal play on the validation seeds. Randomness
+  is seeded, but different actions can put the next tile in different cells.
+  These short runs are development checks. They do not measure win rate.
+- **Device observations.** If you have Laya logs, run
+  `./scripts/pixelnet.sh replay .local/logs/laya.jsonl`. This measures
+  agreement on distinct boards with verified teacher actions. PixelNet
+  never controlled the phone during this evaluation.
+
+## Try it in PixelBot
+
+The optional export step installs coremltools in an isolated folder.
+It writes a float32 ML Program to `.local/pixelnet/run/PixelNet.mlpackage`
+and compares its logits with PyTorch on two reference boards. The current
+adapter calls Core ML on the Mac CPU from Python. It does not install a
+model on the phone. PyTorch 2.15 is newer than the versions tested by
+coremltools 9, so check the export parity result.
+
+With WebDriverAgent running and 2048 visible, use
+`./scripts/live.sh --pixelnet`. Enable **Debug → Preview only** before
+pressing Start. Check the reconstructed grid and inspect the direction.
+Live mode uses legal masking and logs the original choice as `raw_move`
+in `.local/logs/pixelnet.jsonl`. Use `./scripts/live.sh --laya` for the
+teacher. The normal launcher stays independent of the student.
+
+All generated games, weights and logs stay local. See the [teacher model
+and terms](MODELS.md) before considering redistribution.

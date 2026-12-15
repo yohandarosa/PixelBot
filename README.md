@@ -26,6 +26,10 @@ the policies.
 > and evaluating agents. Use it only where automation is permitted. Keep it
 > out of competitions, leaderboards and reward systems.
 
+**Training a smaller policy.** [PixelNet](docs/PIXELNET.md) is my experiment
+in distilling Laya into a convolutional network and exporting it to Core ML.
+The original Laya and Block Blast launchers remain available as baselines.
+
 ## Designing the agent
 
 ### Can a model read the board and still get the move wrong?
