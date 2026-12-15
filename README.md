@@ -6,6 +6,13 @@
   <p><a href="#training-pixelnet">PixelNet</a> · <a href="#on-a-real-iphone">Device results</a> · <a href="#run-it-locally">Quick start</a> · <a href="docs/SETUP.md#set-up-with-a-coding-agent">Setup prompt</a> · <a href="docs/MODELS.md">Models &amp; licenses</a></p>
 </div>
 
+<p align="center">
+  <a href="docs/media/block-blast.gif"><img src="docs/media/block-blast.gif" width="48%" alt="PixelNet Blocks placing gold pieces on the iPhone. The mint cells in Debug show the proposed placement."></a>
+  <a href="docs/media/2048.gif"><img src="docs/media/2048.gif" width="48%" alt="PixelNet M merging two 128 tiles into 256 while Debug displays the probabilities for each swipe."></a>
+</p>
+<p align="center"><strong>Block Blast · PixelNet Blocks</strong> &nbsp; / &nbsp; <strong>2048 · PixelNet M</strong><br>
+Real-time playback. Each clip pairs the iPhone mirror with the model’s decision. Click to enlarge.</p>
+
 | Experiment | Key result |
 | --- | --- |
 | 2048 · model compression | PixelNet M uses **~1,700× fewer parameters** than Laya. |
