@@ -16,7 +16,7 @@ enum LiveAPI {
         let current: Data
         let received, age: Double
     }
-    private struct Check: Encodable { let run: String; let current: Data; let received: Double; let lookahead: Bool? }
+    private struct Check: Encodable { let run: String; let current: Data; let received: Double; let lookahead: Bool?; let model: String? }
     struct Verification: Decodable {
         let nextStep: Step?
         let changed: Bool
@@ -46,9 +46,9 @@ enum LiveAPI {
         guard receipt.sent else { throw URLError(.badServerResponse) }
     }
 
-    static func verify(_ run: String, _ frame: CameraFrame, lookahead: Bool = false) async throws -> Verification {
+    static func verify(_ run: String, _ frame: CameraFrame, lookahead: Bool = false, model: String? = nil) async throws -> Verification {
         try await post("verify", Check(
-            run: run, current: frame.jpeg, received: frame.received, lookahead: lookahead ? true : nil
+            run: run, current: frame.jpeg, received: frame.received, lookahead: lookahead ? true : nil, model: model
         ))
     }
 

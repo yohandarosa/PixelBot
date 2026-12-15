@@ -144,8 +144,8 @@ struct Dashboard: View {
                     Toggle("Preview only", isOn: $controls.previewOnly)
                         .toggleStyle(.switch).disabled(run.running)
                 }
-                if run.mode == "laya" {
-                    Picker("Model", selection: $run.policy) {
+                if run.blocks || run.mode == "laya" {
+                    Picker("Model", selection: run.blocks ? $run.blockPolicy : $run.policy) {
                         ForEach(run.availablePolicies, id: \.self) { policy in
                             Text(policy.title).tag(policy)
                         }

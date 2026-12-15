@@ -42,12 +42,12 @@ class Handler(BaseHTTPRequestHandler):
                 prepared = result.get("nextStep")
                 completed = session.step - 1 if prepared else session.step
                 log_prediction(dict(event=self.path[1:], step=completed,
-                                    **{k: result[k] for k in ("placement", "readMS", "inferenceMS", "changed", "sent", "reason",
+                                    **{k: result[k] for k in ("model", "placement", "readMS", "inferenceMS", "changed", "sent", "reason",
                                                            "wdaMS", "foregroundMS", "windowMS", "actionsMS",
                                                            "verifyMS", "stepMS")
                                        if k in result}), "blocks")
                 if prepared:
-                    log_prediction(dict(event="step", step=session.step, prepared=True,
+                    log_prediction(dict(event="step", step=session.step, prepared=True, model=prepared["model"],
                                         placement=prepared["placement"],
                                         inferenceMS=prepared["inferenceMS"]), "blocks")
             data = json.dumps(result).encode()
@@ -99,6 +99,9 @@ def main():
                 return
             flag = f"--default-policy={initial}"
             models = [f"--policy-{key}" for key in policies.paths]
+            from .block_policy import STUDENT
+            if (STUDENT / "Manifest.json").is_file():
+                models.append("--policy-pixelnet-blocks")
             app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag, *models])
             server.timeout = 0.25
             while app.poll() is None:

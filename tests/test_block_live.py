@@ -231,6 +231,33 @@ class BlockTests(TestCase):
         self.assertEqual(board.grid, tuple(tuple(int(r != c) for c in range(8))
                                            for r in range(8)))
 
+    def test_switch_discards_speculative_plan_without_repeating_drag(self):
+        ticket = self.predict()["ticket"]
+        self.session.commit(ticket, frame(), 2, .01)
+        self.session.verify(self.run, frame("animation"), 3, lookahead=True, model="ppo")
+        student = Mock()
+        student.choose.return_value = dict(self.model.choose.return_value, slot=1)
+        with patch("pilot.block_live.PixelNetBlocks", return_value=student) as load:
+            result = self.session.verify(self.run, frame(True, False), 4, lookahead=True,
+                                         model="pixelnet-blocks")
+            load.assert_called_once_with(self.model)
+        self.assertEqual(result["nextStep"]["model"], "pixelnet-blocks")
+        self.assertEqual(result["nextStep"]["placement"]["slot"], 1)
+        self.assertEqual(result["nextStep"]["step"], 2)
+        student.choose.assert_called_once()
+        self.drag.assert_called_once()
+
+    def test_preview_switch_preserves_run_and_uses_cached_student(self):
+        self.predict(False)
+        with patch("pilot.block_live.PixelNetBlocks", return_value=Mock()) as load:
+            load.return_value.choose.return_value = self.model.choose.return_value
+            for i, key in enumerate(("pixelnet-blocks", "ppo", "pixelnet-blocks"), 2):
+                result = self.session.observe(self.run, frame(), i, .01, model=key)
+                self.assertEqual(result["model"], key)
+                self.assertIsNone(result["ticket"])
+            load.assert_called_once()
+        self.drag.assert_not_called()
+
     def test_lookahead_requires_verified_state_and_fresh_commit(self):
         ticket = self.predict()["ticket"]
         self.session.commit(ticket, frame(), 2, .01)

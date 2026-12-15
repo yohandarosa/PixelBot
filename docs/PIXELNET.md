@@ -172,7 +172,12 @@ The student sees the simulated board after each placement, clear and
 combo information, occupancy, edge transitions and remaining piece fit.
 The simulator supplies legal moves. Core ML runs the scorer only.
 The local experiment still loads the upstream actor for its rule helpers.
-The live iPhone adapter continues to use PPO.
+To test the student, restart `./scripts/live.sh`, select Block Blast, then
+choose **Debug → Model → PixelNet Blocks**. PPO v3 remains the default.
+Both policies use the same local simulator helpers and require the PPO
+installation. Only the student ranks placements through Core ML.
+For a side-by-side comparison, enable **Preview only** and press Start
+once per model on the same board.
 
 | Test seeds | Move cap | Random median score | PPO | Core ML student |
 |---|---:|---:|---:|---:|

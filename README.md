@@ -28,7 +28,7 @@ the policies.
 
 **Training a smaller policy.** [PixelNet](docs/PIXELNET.md) is my experiment
 in distilling Laya into a convolutional network and exporting it to Core ML.
-The original Laya and Block Blast launchers remain available as baselines.
+The Debug model picker keeps Laya and PPO available as baselines.
 
 ## Designing the agent
 
@@ -369,7 +369,14 @@ arguments). If 2048 is already installed, add the second policy with
 Select **2048** or **Block Blast** in the game picker. For 2048, open
 **Debug → Model** to switch between installed policies during a session.
 [PixelNet M](docs/PIXELNET.md) is the default when exported locally.
-Fresh installs use Laya until the M export is available. The launcher
+Fresh installs use Laya until the M export is available.
+
+For **Block Blast**, the default is PPO v3. If a local
+[PixelNet Blocks export](docs/PIXELNET.md#pixelnet-blocks--local-experiment)
+is present at launch, **Debug → Model** also offers PixelNet Blocks.
+Switching preserves the current game. A queued drag finishes before the
+new policy takes over. **Last decision** identifies the active prediction.
+The launcher
 does not download the optional Block Blast checkpoint.
 
 Run one launcher at a time. It builds PixelBot, forwards ports 8100 and

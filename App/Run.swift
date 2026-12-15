@@ -70,11 +70,14 @@ final class Run: ObservableObject {
     var running: Bool { worker != nil }
 
     enum Policy: String, CaseIterable {
-        case laya, s, m, l
+        case laya, s, m, l, ppo
+        case pixelNetBlocks = "pixelnet-blocks"
 
         var title: String {
             switch self {
             case .laya: "Laya-2048"
+            case .ppo: "PPO v3"
+            case .pixelNetBlocks: "PixelNet Blocks"
             case .s: "PixelNet S"
             case .m: "PixelNet M"
             case .l: "PixelNet L"
@@ -83,8 +86,12 @@ final class Run: ObservableObject {
     }
 
     @Published var policy: Policy = .laya
-    let availablePolicies = Policy.allCases.filter {
-        $0 == .laya || CommandLine.arguments.contains("--policy-\($0.rawValue)")
+    @Published var blockPolicy: Policy = .ppo
+    var availablePolicies: [Policy] {
+        installed.filter { blocks == [.ppo, .pixelNetBlocks].contains($0) }
+    }
+    private let installed = Policy.allCases.filter {
+        $0 == .laya || $0 == .ppo || CommandLine.arguments.contains("--policy-\($0.rawValue)")
     }
 
     init() {
@@ -151,7 +158,7 @@ final class Run: ObservableObject {
                 let sample = try await nextSample(after: after)
                 status = "Observing"
                 do {
-                    let selected = blocks ? nil : policy.rawValue
+                    let selected = blocks ? blockPolicy.rawValue : policy.rawValue
                     step = try await LiveAPI.predict(start.run, sample, model: selected)
                 } catch LiveAPI.BoardError.unreadable(let reason) {
                     try Task.checkCancellation()
@@ -240,7 +247,8 @@ final class Run: ObservableObject {
             }
             lastFrame = sample.frame.received
             attempt += 1
-            let result = try await LiveAPI.verify(run, sample.frame, lookahead: blocks)
+            let result = try await LiveAPI.verify(run, sample.frame, lookahead: blocks,
+                                                  model: blocks ? blockPolicy.rawValue : nil)
             try Task.checkCancellation()
             if result.changed { return result }
             if !blocks || result.unsettled != true { readableMismatches += 1 }
