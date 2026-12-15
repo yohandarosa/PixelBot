@@ -10,8 +10,8 @@
   <a href="docs/media/block-blast.gif"><img src="docs/media/block-blast.gif" width="48%" alt="PixelNet Blocks placing gold pieces on the iPhone. The mint cells in Debug show the proposed placement."></a>
   <a href="docs/media/2048.gif"><img src="docs/media/2048.gif" width="48%" alt="PixelNet M merging two 128 tiles into 256 while Debug displays the probabilities for each swipe."></a>
 </p>
-<p align="center"><strong>Block Blast · PixelNet Blocks</strong> &nbsp; / &nbsp; <strong>2048 · PixelNet M</strong><br>
-Real-time playback. Each clip pairs the iPhone mirror with the model’s decision. Click to enlarge.</p>
+<p align="center"><strong>PixelNet Blocks</strong> plays Block Blast (left) &nbsp; · &nbsp; <strong>PixelNet M</strong> plays 2048 (right)<br>
+Both models run locally on my Mac and control a real iPhone. The clips play at actual speed. Click to enlarge.</p>
 
 | Experiment | Key result |
 | --- | --- |
@@ -37,9 +37,9 @@ when its own decisions shaped the next board.
 | 2048 | Laya · 421M parameters | PixelNet M · 248,676 | 2,000 / 2,108 |
 | Block Blast | PPO v3 · 1,167,362 parameters | PixelNet Blocks · 11,713 | 1,597 / 1,632.5 |
 
-The 2048 comparison uses the retrained student on 20 paired seeds capped at
-160 moves. Block Blast uses 100 paired seeds capped at 600 moves. The clips
-above show the original live models.
+I recorded the 2048 GIF before retraining PixelNet M. The table shows the
+retrained model’s results on 20 paired seeds capped at 160 moves per game.
+For Block Blast, I used 100 paired seeds capped at 600 moves per game.
 
 ### What changed outside training
 
