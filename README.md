@@ -1,7 +1,7 @@
 <div align="center">
   <img src="App/Assets.xcassets/Robot.imageset/robot.png" width="104" alt="PixelBot, a white robot with a tilted black visor and a red joystick">
   <h1>PixelBot</h1>
-  <p><strong>I trained two families of neural networks to play mobile games, then built a macOS agent to test them on a real iPhone.</strong></p>
+  <p><strong>I trained two families of neural networks and built a macOS agent that autonomously plays games on a real iPhone.</strong></p>
   <p>Knowledge distillation · Computer vision · Core ML · PyTorch · SwiftUI · XCTest</p>
   <p><a href="#training-pixelnet">PixelNet</a> · <a href="#on-a-real-iphone">Device results</a> · <a href="#run-it-locally">Quick start</a> · <a href="docs/SETUP.md#set-up-with-a-coding-agent">Setup prompt</a> · <a href="docs/MODELS.md">Models &amp; licenses</a></p>
 </div>
@@ -11,7 +11,8 @@
   <a href="docs/media/2048.gif"><img src="docs/media/2048.gif" width="48%" alt="PixelNet M merging two 64 tiles into 128 while Debug displays the probabilities for each swipe."></a>
 </p>
 <p align="center"><strong>PixelNet Blocks</strong> plays Block Blast (left) &nbsp; · &nbsp; <strong>PixelNet M</strong> plays 2048 (right)<br>
-Both models run locally on my Mac and control a real iPhone. The clips play at actual speed. Click to enlarge.</p>
+PixelBot reads the iPhone screen, chooses each move locally on my Mac and sends swipes and drags to the phone over USB.<br>
+Both clips show the App Store games at actual speed, without cloud inference, game APIs or human input. Click to enlarge.</p>
 
 | Experiment | Key result |
 | --- | --- |
