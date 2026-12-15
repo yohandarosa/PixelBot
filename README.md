@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="docs/media/block-blast.gif"><img src="docs/media/block-blast.gif" width="48%" alt="PixelNet Blocks placing gold pieces on the iPhone. The mint cells in Debug show the proposed placement."></a>
-  <a href="docs/media/2048.gif"><img src="docs/media/2048.gif" width="48%" alt="PixelNet M merging two 128 tiles into 256 while Debug displays the probabilities for each swipe."></a>
+  <a href="docs/media/2048.gif"><img src="docs/media/2048.gif" width="48%" alt="PixelNet M merging two 64 tiles into 128 while Debug displays the probabilities for each swipe."></a>
 </p>
 <p align="center"><strong>PixelNet Blocks</strong> plays Block Blast (left) &nbsp; · &nbsp; <strong>PixelNet M</strong> plays 2048 (right)<br>
 Both models run locally on my Mac and control a real iPhone. The clips play at actual speed. Click to enlarge.</p>
