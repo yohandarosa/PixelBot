@@ -1,4 +1,4 @@
-"""One Laya prediction per verified grid, with opt-in iPhone input."""
+"""One policy prediction per verified grid, with opt-in iPhone input."""
 
 import json
 import secrets
@@ -99,7 +99,9 @@ def score_gain(before, after):
 
 
 class LayaSession:
-    def __init__(self, agent, device, log, *, predictor=predict):
+    def __init__(self, agent, device, log, *, predictor=predict, policies=None, model="laya"):
+        self.policies = policies
+        self.model = model
         self.predictor = predictor
         self.labels = Labels()
         self.colors = {}
@@ -109,7 +111,7 @@ class LayaSession:
 
     def record(self, event, **fields):
         self.log(dict(time=datetime.now(timezone.utc).isoformat(), run=self.run,
-                      step=self.step, event=event, **fields))
+                      step=self.step, event=event, model=self.model, **fields))
 
     def start(self, armed, mode):
         self.run = self.pending = self.sent = self.expected = None
@@ -128,15 +130,15 @@ class LayaSession:
         self.record("start", armed=armed)
         return dict(run=self.run)
 
-    def observe(self, run, current, received, age):
+    def observe(self, run, current, received, age, model=None):
         try:
-            return self._observe(run, current, received, age)
+            return self._observe(run, current, received, age, model)
         except Exception as error:
             if self.run:
                 self.record("step_failed", error=type(error).__name__, reason=str(error))
             raise
 
-    def _observe(self, run, current, received, age):
+    def _observe(self, run, current, received, age, model):
         if not self.run or run != self.run or self.pending or self.sent:
             raise ValueError("Inactive run or unverified swipe")
         if not (received > self.previous and 0 <= age < .2):
@@ -170,7 +172,15 @@ class LayaSession:
                 raise UnreadableBoard("Waiting for 2048 to return")
             self.waiting_for_game = False
             self.record("foreground_restored")
-        result = self.predictor(self.agent, grid)
+        # A previous swipe must be verified before this observation can select
+        # another policy. Keep the same board reader, score and run identity.
+        if self.policies is not None:
+            key = self.model if model is None else model
+            policy = self.policies.get(key)
+            self.model = key
+            result = policy(grid)
+        else:
+            result = self.predictor(self.agent, grid)
         self.step += 1
         self.record("prediction", grid=grid, read_ms=read_ms, **result)
         path = centered_swipe(result["move"].title(), view)
@@ -180,7 +190,7 @@ class LayaSession:
             self.move = result["move"]
             self.pending = ticket, path, view, grid, monotonic()
         return dict(point=path[-1], paths=[path], viewport=asdict(view), step=self.step,
-                    captureMS=round(age * 1000), inferenceMS=round(result["ms"]),
+                    captureMS=round(age * 1000), inferenceMS=result["ms"], model=self.model,
                     grid=grid, probabilities=result["probabilities"], readMS=read_ms,
                     timestamp=str(received), ticket=ticket, finished=not self.armed)
 

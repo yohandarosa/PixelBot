@@ -9,7 +9,6 @@ case "${1:---blockblast}" in
             echo "Train and export PixelNet first. See docs/PIXELNET.md." >&2
             exit 1
         fi
-        export PYTHONPATH=".local/pixelnet/coreml${PYTHONPATH:+:$PYTHONPATH}"
         ;;
     *) echo "Usage: $0 [--blockblast|--laya|--pixelnet]" >&2; exit 2 ;;
 esac
@@ -34,4 +33,5 @@ source scripts/usb.sh
 forward_port 8100
 forward_port 9100
 export HF_HUB_OFFLINE=1
+export PYTHONPATH=".local/pixelnet/coreml${PYTHONPATH:+:$PYTHONPATH}"
 "$python" -m pilot.live "$PWD/.local/LiveBuild/Build/Products/Debug/PixelBot.app" "${1:---blockblast}"

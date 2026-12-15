@@ -141,3 +141,15 @@ teacher. The normal launcher stays independent of the student.
 
 All generated games, weights and logs stay local. See the [teacher model
 and terms](MODELS.md) before considering redistribution.
+
+## Switching models during a game
+
+Launch `./scripts/live.sh --laya`, select 2048 and open Debug (⌘D).
+Use **Model** while playing. PixelBot finishes verifying the current swipe
+before the next decision. The score and move count stay intact. **Last decision**
+identifies the model behind the displayed probabilities and inference time.
+
+The menu discovers local `PixelNet.mlpackage` exports at launch under
+`.local/pixelnet/` in `run` (S), `w76` (M) and `w156` (L). Each model loads
+once per server session. To compare decisions on an unchanged board, enable
+**Preview only** before starting and press Start once per model.

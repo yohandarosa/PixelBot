@@ -6,6 +6,7 @@ enum LiveAPI {
     struct Start: Decodable { let run: String }
     private struct TaskRequest: Encodable { let armed: Bool; let mode: String }
     private struct Observation: Encodable {
+        let model: String?
         let run: String
         let current: Data
         let received, age: Double
@@ -29,10 +30,10 @@ enum LiveAPI {
         try await post("start", TaskRequest(armed: armed, mode: mode))
     }
 
-    static func predict(_ run: String, _ sample: StreamSample) async throws -> Step {
+    static func predict(_ run: String, _ sample: StreamSample, model: String?) async throws -> Step {
         let frame = sample.frame
         return try await post("step", Observation(
-            run: run, current: frame.jpeg, received: frame.received,
+            model: model, run: run, current: frame.jpeg, received: frame.received,
             age: ProcessInfo.processInfo.systemUptime - frame.received
         ))
     }

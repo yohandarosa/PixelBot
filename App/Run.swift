@@ -29,7 +29,9 @@ struct Step: Decodable {
     let viewport: Viewport
     let point: [Int]
     let paths: [[[Int]]]
-    let step, captureMS, inferenceMS: Int
+    let step, captureMS: Int
+    let inferenceMS: Double
+    var model: String? = nil
     let ticket: String?
     let timestamp: String
     var grid: [[Int]]? = nil
@@ -66,11 +68,31 @@ final class Run: ObservableObject {
     private var monitors: [Any] = []
     var running: Bool { worker != nil }
 
-    let usesPixelNet = CommandLine.arguments.contains("--pixelnet")
+    enum Policy: String, CaseIterable {
+        case laya, s, m, l
+
+        var title: String {
+            switch self {
+            case .laya: "Laya-2048"
+            case .s: "PixelNet S"
+            case .m: "PixelNet M"
+            case .l: "PixelNet L"
+            }
+        }
+    }
+
+    @Published var policy: Policy = .laya
+    let availablePolicies = Policy.allCases.filter {
+        $0 == .laya || CommandLine.arguments.contains("--policy-\($0.rawValue)")
+    }
 
     init() {
         if CommandLine.arguments.contains("--blockblast") { mode = "blocks" }
-        if usesPixelNet || CommandLine.arguments.contains("--laya") { mode = "laya" }
+        if CommandLine.arguments.contains("--laya") { mode = "laya" }
+        if CommandLine.arguments.contains("--pixelnet") {
+            mode = "laya"
+            policy = .s
+        }
     }
 
     func start() {
@@ -127,7 +149,8 @@ final class Run: ObservableObject {
                 let sample = try await nextSample(after: after)
                 status = "Observing"
                 do {
-                    step = try await LiveAPI.predict(start.run, sample)
+                    let selected = blocks ? nil : policy.rawValue
+                    step = try await LiveAPI.predict(start.run, sample, model: selected)
                 } catch LiveAPI.BoardError.unreadable {
                     try Task.checkCancellation()
                     status = "Paused · Waiting for a readable board"

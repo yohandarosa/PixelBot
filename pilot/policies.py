@@ -1,0 +1,30 @@
+"""Discover local 2048 exports once and cache each policy on first use."""
+
+from functools import partial
+from pathlib import Path
+
+from .laya_live import load_agent
+from .laya_probe import CASES, predict
+
+
+class Policies:
+    def __init__(self, root=Path(".local/pixelnet")):
+        self.paths = {}
+        for key, folder in (("s", "run"), ("m", "w76"), ("l", "w156")):
+            package = root / folder / "PixelNet.mlpackage"
+            if (package / "Manifest.json").is_file():
+                self.paths[key] = package
+        self.cache = {}
+
+    def get(self, key):
+        if key not in self.cache:
+            if key == "laya":
+                policy = partial(predict, load_agent())
+            elif key in self.paths:
+                from pixelnet.coreml import CoreMLPolicy
+                policy = CoreMLPolicy(self.paths[key]).predict_grid
+                policy(CASES["vertical_pair"])
+            else:
+                raise ValueError("Unknown or unavailable 2048 policy")
+            self.cache[key] = policy
+        return self.cache[key]

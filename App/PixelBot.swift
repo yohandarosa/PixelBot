@@ -144,6 +144,19 @@ struct Dashboard: View {
                     Toggle("Preview only", isOn: $controls.previewOnly)
                         .toggleStyle(.switch).disabled(run.running)
                 }
+                if run.mode == "laya" {
+                    Picker("Model", selection: $run.policy) {
+                        ForEach(run.availablePolicies, id: \.self) { policy in
+                            Text(policy.title).tag(policy)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .help("Switch at the next decision. The first use loads the model.")
+                    if let key = run.latest?.model, let last = Run.Policy(rawValue: key) {
+                        Text("Last decision · \(last.title)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Text(run.status).font(.headline).textSelection(.enabled)
                 Divider()
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), spacing: 14) {
@@ -152,13 +165,11 @@ struct Dashboard: View {
                     metric("MJPEG FPS", String(format: "%.1f", run.streamFPS))
                     metric("FRAME GAP", milliseconds(run.arrivalGapMS))
                     metric("MAC DELAY", milliseconds(run.deliveryMS))
-                    metric("INFERENCE", "\(run.latest?.inferenceMS ?? 0) ms")
+                    metric("INFERENCE", run.latest.map { String(format: "%.2f ms", $0.inferenceMS) } ?? "—")
                 }
                 if run.blocks {
                     PlacementPanel(step: run.latest)
                 } else if run.mode == "laya" {
-                    Text(run.usesPixelNet ? "PixelNet · Core ML" : "Laya-2048")
-                        .font(.headline)
                     Text("Score gained  +\(run.scoreGained)").monospacedDigit()
                     LayaPanel(run: run)
                 }

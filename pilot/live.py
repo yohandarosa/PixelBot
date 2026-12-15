@@ -70,19 +70,19 @@ def main():
         name = "PixelBot"
         device = path.split("/")[2]
         print(f"WDA ready. Loading {name} locally…", flush=True)
-        from .laya_live import LayaSession, interrupted_board, load_agent, restored_colors
+        from .laya_live import LayaSession, interrupted_board, restored_colors
+        from .policies import Policies
         pixelnet = "--pixelnet" in sys.argv
         history_name = "pixelnet" if pixelnet else "laya"
 
-        def record(event):
-            log_prediction(event, history_name)
+        policies = Policies()
+        initial = "s" if pixelnet else "laya"
+        policies.get(initial)
 
-        if pixelnet:
-            from pixelnet.coreml import CoreMLPolicy
-            server.live = LayaSession(CoreMLPolicy(), device, record, predictor=CoreMLPolicy.predict_grid)
-            name = "PixelNet · Core ML"
-        else:
-            server.live = LayaSession(load_agent(), device, record)
+        def record(event):
+            log_prediction(event, "laya" if event["model"] == "laya" else "pixelnet")
+
+        server.live = LayaSession(None, device, record, policies=policies, model=initial)
         from .block_live import BlockSession
         server.puzzles = {"laya": server.live, "blocks": BlockSession(device)}
         from .tile_ocr import calibrated_reader
@@ -100,7 +100,8 @@ def main():
                 server.serve_forever()
                 return
             flag = "--pixelnet" if pixelnet else ("--blockblast" if "--blockblast" in sys.argv else "--laya")
-            app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag])
+            models = [f"--policy-{key}" for key in policies.paths]
+            app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag, *models])
             server.timeout = 0.25
             while app.poll() is None:
                 server.handle_request()

@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 
 from pilot.laya_live import LayaSession, interrupted_board, restored_colors, score_gain
 from pilot.laya_probe import CASES
+from pilot.policies import Policies
 from pilot.tiles import PALETTE, read_grid, UnreadableBoard
 
 
@@ -39,6 +40,32 @@ class LiveTests(TestCase):
         self.after = jpeg(((0, 0, 4, 0), (0, 0, 0, 0), (0, 0, 2, 0), (0, 0, 0, 0)))
         self.perform = self.enterContext(patch("pilot.laya_live.perform"))
         self.info = self.enterContext(patch("pilot.laya_live.request", return_value={"bundleId":"test.2048"}))
+
+    def test_policy_switch_waits_for_verified_swipe(self):
+        policies = Mock()
+        policies.get.return_value = lambda grid: dict(move="up", probabilities={"up": 1.0}, ms=.04)
+        self.session.policies = policies
+        run = self.session.start(True, "laya")["run"]
+        first = self.session.observe(run, self.before, 1, .01, model="laya")
+        with self.assertRaises(ValueError):
+            self.session.observe(run, self.before, 2, .01, model="m")
+        self.session.commit(first["ticket"], self.before, 3, .01)
+        with self.assertRaises(ValueError):
+            self.session.observe(run, self.before, 4, .01, model="m")
+        policies.get.assert_called_once_with("laya")
+        self.assertTrue(self.session.verify(run, self.after, 5)["changed"])
+        second = self.session.observe(run, self.after, 6, .01, model="m")
+        self.assertEqual((second["model"], second["step"], second["inferenceMS"]), ("m", 2, .04))
+        self.assertEqual(self.session.score, 4)
+        self.perform.assert_called_once()
+
+    def test_policy_cache_rejects_missing_exports(self):
+        with TemporaryDirectory() as folder, patch("pilot.policies.load_agent") as loader:
+            policies = Policies(Path(folder))
+            with self.assertRaises(ValueError):
+                policies.get("m")
+            self.assertIs(policies.get("laya"), policies.get("laya"))
+            loader.assert_called_once()
 
     def test_colors(self):
         colors = list(PALETTE) + [2]*4
