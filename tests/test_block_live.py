@@ -43,6 +43,17 @@ def results(play=True):
 
 
 class BlockTests(TestCase):
+    def test_thick_frame_does_not_fill_last_row(self):
+        image = Image.new("RGB", (300, 651), (194, 130, 60))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((11, 150, 288, 427), fill=(250, 189, 104))
+        draw.rectangle((16, 155, 283, 419), fill=(70, 32, 16))
+        draw.rectangle((116, 155, 215, 252), fill=(100, 200, 30))
+        draw.rectangle((216, 475, 259, 518), fill=(0, 175, 245))
+        board = read_board(image)
+        self.assertEqual(list(map(sum, board.grid)), [3, 3, 3, 0, 0, 0, 0, 0])
+        self.assertEqual(tuple(map(len, board.pieces)), (0, 0, 9))
+
     def test_lilac_board_with_two_remaining_pieces(self):
         image = Image.new("RGB", (300, 651), (159, 134, 214))
         draw = ImageDraw.Draw(image)

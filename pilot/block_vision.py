@@ -155,11 +155,21 @@ def read_board(image):
     try:
         grid = occupancy(rgb, left, top, side)
     except UnreadableBoard:
-        # Some skins include the four-pixel frame in both measured edges.
+        # Compression can extend the measured frame by one pixel per edge.
         if not 273 <= side <= 278:
             raise
-        top, bottom, left, side = top+4, bottom-4, left+4, side-8
-        grid = occupancy(rgb, left, top, side)
+        for inset in (4, 5):
+            try:
+                grid = occupancy(rgb, left + inset, top + inset, side - 2 * inset)
+            except UnreadableBoard:
+                if inset == 5:
+                    raise
+            else:
+                top += inset
+                bottom -= inset
+                left += inset
+                side -= 2 * inset
+                break
     regions = []
     y = bottom+18
     for a, b in ((15, 107), (107, 193), (193, 285)):
