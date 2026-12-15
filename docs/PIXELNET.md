@@ -46,8 +46,49 @@ Two limitations stand out. Without the legal mask, every student's median
 fell below random legal play. Also, the largest tile in the generated
 inputs was 256. Of 919 distinct verified decisions in earlier iPhone logs,
 684 involved tiles worth at least 512. The 32-channel student agreed with
-Laya on just 34.8% of those late boards. Longer teacher games are the next
-experiment. The live logs contain private session data and stay local.
+Laya on just 34.8% of those late boards. The live logs stay local.
+
+## Retraining with longer games
+
+I added 22,622 decisions from 16 Laya games (seeds 1000–1015, up to 1,500
+moves). The combined split contained 29,464 training and 4,225 validation
+positions. Of the training positions, 3,245 had a maximum tile of 512,
+6,534 reached 1024 and 6,408 reached 2048. I retrained each width from
+scratch using the original hyperparameters. Both coverage and dataset size
+increased, so this experiment cannot isolate their individual effects.
+
+### Same 919 recorded phone boards
+
+Agreement compares the top unmasked student action with Laya's verified
+choice. Only the original phone log was replayed. The last column removes
+10 exact board matches with the combined training split from both evaluations.
+
+| Student | All boards, original → retrained | 684 boards with 512+, original → retrained | 909 non-overlapping boards, original → retrained |
+| --- | ---: | ---: | ---: |
+| S · width 32 | 40.7% → 65.1% | 34.8% → 63.5% | 40.7% → 64.8% |
+| M · width 76 | 41.8% → 70.0% | 34.8% → 67.1% | 41.7% → 70.0% |
+| L · width 156 | 42.7% → 73.3% | 37.4% → 69.4% | 42.5% → 73.0% |
+
+### Same 20 starting seeds
+
+I ran each student with legal masking on seeds 100000–100019. The 160-move
+comparison uses Core ML and recorded Laya trajectories. Laya stopped early
+on one seed after predicting a no-op. That seed stays in the median.
+The 1,000-move comparison uses PyTorch. Seed reuse makes this a development
+benchmark. Scores are medians, and the two move caps are separate experiments.
+
+| Policy | 160 moves, original → retrained | 1,000 moves, original → retrained | Retrained Core ML median |
+| --- | ---: | ---: | ---: |
+| Laya | 2,108 | Unmeasured | — |
+| Random legal | 794 | 794 | — |
+| PixelNet S | 1,870 → 2,072 | 2,550 → 3,126 | 28.5 µs |
+| PixelNet M | 1,644 → 2,000 | 2,040 → 4,534 | 37.8 µs |
+| PixelNet L | 1,646 → 2,072 | 2,142 → 7,340 | 62.3 µs |
+
+Timing includes board encoding, CPU inference on the Mac and output
+extraction. It excludes loading, masking, vision, USB and gestures.
+The retrained exports live in a separate experiment directory. The live
+selector continues to use the original packages until explicitly replaced.
 
 ### Learning curve for width 32
 
@@ -88,6 +129,32 @@ The generator writes completed games under `.local/pixelnet/games-160/`
 and skips existing seeds on restart. Training reads every game in that
 folder. Use a fresh folder for a different teacher. For longer trajectories,
 use a new move limit and pass its folder to `train --data`.
+
+### Reproduce the paired comparison
+
+Start with the original 72 games above. Keep the 20 benchmark trajectories
+outside the training folders. Use a fresh combined folder for each run.
+
+```sh
+root=.local/pixelnet
+./scripts/pixelnet.sh generate --start 1000 --games 16 --moves 1500 --batch 8
+./scripts/pixelnet.sh generate --start 100000 --games 20 --moves 160 --batch 10 --output "$root/test-160"
+mkdir -p "$root/combined"
+for seed in $(seq 0 71); do cp "$root/games-160/$seed.json" "$root/combined/"; done
+for seed in $(seq 1000 1015); do cp "$root/games-1500/$seed.json" "$root/combined/"; done
+for width in 32 76 156; do
+    out="$root/long/w$width"
+    ./scripts/pixelnet.sh train --data "$root/combined" --width "$width" --output "$out"
+    ./scripts/pixelnet.sh export --output "$out"
+    ./scripts/pixelnet.sh compare --paired --output "$out"
+    ./scripts/pixelnet.sh evaluate --output "$out"
+done
+```
+
+For baseline scores, repeat `compare --paired` on the original exports.
+For phone agreement, use your own verified Laya log with `replay` and
+the corresponding `--output` folder. Add `--exclude-training .local/pixelnet/combined`
+for the overlap check. The private phone log is not distributed.
 
 ## What the student learns
 

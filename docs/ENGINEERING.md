@@ -134,6 +134,34 @@ used different boards. The replay comparison used identical recorded frames,
 local inference and mocked touch dispatch. An additional recording ended on
 an ad. Neither replay path authorized a gesture on that screen.
 
+### PixelNet Blocks on the physical phone
+
+I ran a timed client against the local PixelBot service with the SwiftUI
+controller stopped. The client read the MJPEG feed, selected PixelNet
+Blocks and used the same proposal, commit and verification endpoints.
+The 60-second clock started after session creation and included the first
+prediction. Training jobs were also running on the Mac.
+
+| Measurement | Result |
+| --- | ---: |
+| Proposals | 32 |
+| Gestures sent | 25 |
+| Placements visually confirmed within 60 seconds | **24** |
+| Mean inference on confirmed placements | 2.19 ms |
+| Mean WDA request on confirmed placements | 882 ms |
+| Mean verification on confirmed placements | 870 ms |
+
+An initial attempt ended after 10 confirmations when the timing client
+exited on a transient HTTP 409. I restarted the clock for a full run with
+fresh observations after rejected proposals. Six proposals failed the
+board-change check and one encountered an unstable cell. The last gesture
+returned at 46.66 seconds. The reader kept reporting a pending line clear
+and never confirmed that placement before timeout.
+
+This single run measures the complete loop, including the stall. The PPO
+runs used different boards and a different client. They cannot establish
+a speed difference between policies.
+
 ### Run the probes and measure a session
 
 After [setup](SETUP.md), run the stream comparison with WDA active

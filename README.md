@@ -15,9 +15,9 @@ Real-time playback. Each clip pairs the iPhone mirror with the model’s decisio
 
 | Experiment | Key result |
 | --- | --- |
-| 2048 · model compression | PixelNet M uses **~1,700× fewer parameters** than Laya. |
+| 2048 · recorded iPhone boards | With **~1,700× fewer parameters** than Laya, PixelNet M improved from **41.8% to 70.0%** move agreement after retraining. |
 | Block Blast · simulated games | PixelNet Blocks reached **97.8% of PPO’s median score** with **~100× fewer parameters**. |
-| Block Blast · real iPhone | PixelBot verified **29 placements in 60 seconds** using PPO. |
+| Block Blast · real iPhone | PixelNet Blocks made **24 visually confirmed placements in 60 seconds**. |
 
 ## Training PixelNet
 
@@ -32,28 +32,28 @@ a pretrained model scored the available moves. I trained a smaller network
 from scratch to reproduce those preferences, then measured how well it played
 when its own decisions shaped the next board.
 
-| Game | Teacher parameters | Student parameters | Validation move agreement | Median score (student / teacher) |
-| --- | ---: | ---: | ---: | ---: |
-| 2048 | Laya · 421M | PixelNet M · 248,676 | 69.1% | 1,656 / 2,100 |
-| Block Blast | PPO v3 · 1,167,362 | PixelNet Blocks · 11,713 | 66.8% | 1,597 / 1,632.5 |
+| Game | Teacher | Student | Median score (student / teacher) |
+| --- | --- | --- | ---: |
+| 2048 | Laya · 421M parameters | PixelNet M · 248,676 | 2,000 / 2,108 |
+| Block Blast | PPO v3 · 1,167,362 parameters | PixelNet Blocks · 11,713 | 1,597 / 1,632.5 |
 
-Scores compare paired simulator runs with illegal moves masked. The 2048 benchmark used 9 validation
-seeds capped at 160 moves. Block Blast used 100 fresh seeds capped at 600 moves.
-Move agreement measures how often the student picked the teacher’s first choice.
+The 2048 comparison uses the retrained student on 20 paired seeds capped at
+160 moves. Block Blast uses 100 paired seeds capped at 600 moves. The clips
+above show the original live models.
 
 ### What changed outside training
 
-**The 2048 boards on the phone were harder to imitate.** PixelNet M’s agreement
-with Laya fell from 69.1% on validation boards to **41.8% on recorded iPhone boards**.
-The largest tile in the training inputs was 256. Of 919 distinct boards from
-verified phone moves, 684 already contained a tile worth 512 or more. That gap
-in coverage prompted me to generate longer training games.
+**The phone exposed a gap in my training data.** The largest tile in the
+original 2048 training inputs was 256. On the iPhone, 684 of 919 recorded
+boards already contained a tile worth 512 or more.
 
-**The best imitator didn’t get the highest score.** On 20 new 2048 seeds,
-the smallest student beat both larger variants. Action masking, which excludes
-swipes that leave the board unchanged, raised its median score from 448 to 2,550.
+I added 16 longer teacher games and retrained all three networks. On the
+same recorded boards, PixelNet M went from matching Laya’s first choice
+**41.8%** of the time to **70.0%**. Its median score rose from **1,644 to
+2,000** on the 20 paired seeds. On a separate 1,000-move test using the
+same seeds, **PixelNet L** earned the highest student median at **7,340**.
 
-**A second benchmark changed the conclusion.** PixelNet Blocks nearly doubled
+**I repeated the Block Blast benchmark.** PixelNet Blocks nearly doubled
 PPO’s median score in the first 50 games. With fresh seeds and a higher move cap,
 the scores converged. The smaller model also took slightly longer to decide
 in the offline benchmark (0.303 ms vs 0.278 ms).
@@ -62,18 +62,21 @@ in the offline benchmark (0.303 ms vs 0.278 ms).
 
 ## On a real iPhone
 
-**The Mac runs inference. The iPhone runs the game.** PixelNet uses Core ML
-for 2048 and PyTorch on CPU for live Block Blast. The [agent harness](pilot/)
+**The Mac runs inference. The iPhone runs the game.** Retrained PixelNet M
+took **38 µs** per board in a Core ML CPU benchmark on the Mac, including
+encoding and reading the output. Live Block Blast uses PyTorch on CPU.
+
+The [agent harness](pilot/)
 reads the board from USB video, requests a move and checks a fresh frame
 and the foreground app before sending a gesture through WebDriverAgent.
 
 For Block Blast, I count a placement only when the screen confirms **where
 the piece landed, which lines cleared and what remains in the tray**.
 
-PPO chose a move in about **1 ms**. The first live run averaged **913 ms**
-for the gesture and **662 ms** for visual confirmation. Preparing the next
-move during animations saved 124 ms on average across 17 recordings.
-On the phone, both runs still finished with 29 verified placements in a minute.
+In a 60-second run, PixelNet Blocks sent 25 gestures. I counted **24**.
+The final gesture returned after 46.66 seconds, but the reader kept waiting
+for a line clear. I included the stall in the timing. On confirmed placements,
+the model averaged 2.19 ms, the gesture 882 ms and visual confirmation 870 ms.
 
 For a **hyper-casual game team**, I’d use this to test a change like a longer
 line-clear animation. Run both builds on the same phone with the same starting
