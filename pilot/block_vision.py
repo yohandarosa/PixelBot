@@ -158,18 +158,28 @@ def read_board(image):
         # Compression can extend the measured frame by one pixel per edge.
         if not 273 <= side <= 278:
             raise
-        for inset in (4, 5):
+        # Shadows can extend one edge farther than the other. Locate the
+        # strongest shared seam across the interior width of each border.
+        def seam(start, stop):
+            strip = rgb[start - 1:stop, 30:270]
+            contrast = np.abs(np.diff(strip, axis=0)).max(axis=2)
+            return start + int(np.median(contrast, axis=1).argmax())
+
+        inner_top = seam(top + 2, top + 9)
+        inner_bottom = seam(bottom - 8, bottom - 1)
+        candidates = [(inner_top, inner_bottom), (top + 4, bottom - 4), (top + 5, bottom - 5)]
+        for start, end in dict.fromkeys(candidates):
+            width = end - start
+            if not 262 <= width <= 270:
+                continue
             try:
-                grid = occupancy(rgb, left + inset, top + inset, side - 2 * inset)
+                grid = occupancy(rgb, (300 - width) // 2, start, width)
             except UnreadableBoard:
-                if inset == 5:
-                    raise
-            else:
-                top += inset
-                bottom -= inset
-                left += inset
-                side -= 2 * inset
-                break
+                continue
+            top, bottom, side, left = start, end, width, (300 - width) // 2
+            break
+        else:
+            raise
     regions = []
     y = bottom+18
     for a, b in ((15, 107), (107, 193), (193, 285)):
