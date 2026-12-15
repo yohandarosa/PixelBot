@@ -40,6 +40,12 @@ def rollout(policy, seed, limit, mask):
                 moves=len(elapsed) - (0 if mask else rejected), median_ms=round(median(elapsed), 4))
 
 
+def random_legal(seed, limit):
+    """Use a separate RNG for the policy so tile spawns keep their seed."""
+    rng = random.Random(seed + 500000)
+    return rollout(lambda _: [rng.random() for _ in DIRECTIONS], seed, limit, True)
+
+
 @torch.inference_mode()
 def evaluate(output, limit, games):
     torch.set_num_threads(1)
@@ -48,12 +54,14 @@ def evaluate(output, limit, games):
     def student(board):
         return model(encode([board]))[0].tolist()
 
-    report = {}
+    seeds = range(100000, 100000 + games)
+    report = {"random_legal": [random_legal(s, limit) for s in seeds]}
     for mask in (False, True):
-        runs = [rollout(student, seed, limit, mask) for seed in range(100000, 100000 + games)]
+        runs = [rollout(student, seed, limit, mask) for seed in seeds]
         name = "legal_mask" if mask else "raw"
         report[name] = runs
-        print(name, {k: median(r[k] for r in runs) for k in runs[0] if k != "seed"})
+    for name, runs in report.items():
+        print(name, {k: median(r[k] for r in runs) for k in ("score", "moves", "largest")})
     (output / "evaluation.json").write_text(json.dumps(report, indent=2))
 
 

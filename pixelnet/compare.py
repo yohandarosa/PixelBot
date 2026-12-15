@@ -2,13 +2,12 @@
 
 import argparse
 import json
-import random
 from pathlib import Path
 from statistics import median
 from time import perf_counter
 
 from .coreml import CoreMLPolicy, features
-from .evaluate import rollout
+from .evaluate import random_legal, rollout
 from .generate import ROOT
 
 
@@ -32,8 +31,7 @@ def compare(folder, output, limit):
             raise ValueError(f"No valid teacher moves for seed {seed}")
         rank(rows[0]["board"])
         teacher = dict(score=sum(row["gain"] for row in rows), moves=len(rows))
-        rng = random.Random(seed + 500000)
-        baseline = rollout(lambda _: [rng.random() for _ in range(4)], seed, limit, True)
+        baseline = random_legal(seed, limit)
         report.append(dict(seed=seed, teacher=teacher, random_legal=baseline,
                            raw=rollout(rank, seed, limit, False),
                            masked=rollout(rank, seed, limit, True)))
