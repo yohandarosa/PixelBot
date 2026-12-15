@@ -19,6 +19,25 @@ Both models run locally on my Mac and control a real iPhone. The clips play at a
 | Block Blast · simulated games | PixelNet Blocks reached **97.8% of PPO’s median score** with **~100× fewer parameters**. |
 | Block Blast · real iPhone | PixelNet Blocks made **24 visually confirmed placements in 60 seconds**. |
 
+## Why casual games?
+
+I wanted to understand what it takes to build an AI agent that can operate
+a real iPhone.
+
+I chose 2048 and Block Blast because their rules are simple enough to
+simulate. I could generate training examples, compare each student with
+its teacher on the same boards and use game scores to see how those
+decisions added up over hundreds of moves.
+
+On the phone, the agent has to reconstruct the board from compressed video.
+After a drag, it has to tell whether a piece landed, a combo is still playing
+or the game is ready for the next move. That same challenge comes up in
+other mobile apps. How do you know a gesture had the intended effect?
+
+For a **hyper-casual game studio**, that ability to verify each action
+could turn the agent into a playtesting tool for spotting regressions
+across builds.
+
 ## Training PixelNet
 
 A vision model correctly located two **2** tiles in the same column of a 2048
@@ -78,10 +97,13 @@ The final gesture returned after 46.66 seconds, but the reader kept waiting
 for a line clear. I included the stall in the timing. On confirmed placements,
 the model averaged 2.19 ms, the gesture 882 ms and visual confirmation 870 ms.
 
-For a **hyper-casual game team**, I’d use this to test a change like a longer
-line-clear animation. Run both builds on the same phone with the same starting
-board and policy, then compare confirmation time, missed placements and moves
-per minute. Debug shows the board, decision and timings beside the live mirror.
+### A playtesting scenario
+
+What happens if a designer makes a line-clear animation **300 ms longer**?
+
+I’d run both builds on the same iPhone with the same starting board, piece
+sequence and policy, then compare verified moves per minute, missed placements
+and time to the next move after each clear.
 
 [Engineering notes, failure cases and device benchmarks](docs/ENGINEERING.md)
 
