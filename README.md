@@ -3,7 +3,7 @@
   <h1>PixelBot</h1>
   <p><strong>A Mac watches a real iPhone, chooses a move and plays it over USB.</strong></p>
   <p>SwiftUI · Python · Local inference · WebDriverAgent</p>
-  <p><a href="#one-move-up-close">How it works</a> · <a href="docs/MODELS.md">Models &amp; licenses</a> · <a href="#run-it-locally">Quick start</a> · <a href="#what-made-it-faster">Benchmarks</a> · <a href="#inside-the-repository">Code map</a></p>
+  <p><a href="#one-move-up-close">How it works</a> · <a href="docs/MODELS.md">Models &amp; licenses</a> · <a href="#run-it-locally">Quick start</a> · <a href="#set-up-with-a-coding-agent">Agent setup</a> · <a href="#what-made-it-faster">Benchmarks</a> · <a href="#inside-the-repository">Code map</a></p>
 </div>
 
 **29 confirmed placements in 60 seconds** on a physical iPhone playing Block Blast.
@@ -113,10 +113,67 @@ code. The 2048-only path skips that download.
 in Xcode and press Run. Select **Simulation** and click **Start**. The cursor
 is synthetic and the phone stays untouched. For live play, use the launcher below.
 
+### What goes on each device?
+
+| Device | Install | What it does |
+| --- | --- | --- |
+| Mac | PixelBot from this repository, Xcode and the Python environment | Displays the mirror, reads the board and runs the policy locally |
+| iPhone | One supported puzzle game from the App Store | Provides the board you see and play |
+| iPhone | WebDriverAgentRunner, installed by Xcode over USB | Streams the screen and executes gestures requested by the Mac |
+
+**PixelBot runs on the Mac.** You do not need to find PixelBot or
+WebDriverAgent in the App Store. Download or clone this repository on the
+Mac, then open its root folder (the one containing `PixelBot.xcodeproj`).
+
+Choose one game before setup.
+
+- **2048** is the simplest first test. Use a portrait 4 × 4 board with
+  the classic light theme. The app name or bundle identifier must contain
+  `2048`. Different editions use different layouts. Verify all 16 cells
+  in Preview before enabling input.
+- **[Block Blast!](https://apps.apple.com/us/app/block-blast/id1617391485)**
+  uses Classic mode, an 8 × 8 grid and a tray with up to three pieces.
+  Live input checks for `com.blockpuzzle.us.ios`. Review the
+  [upstream permissions](docs/MODELS.md) before choosing this option.
+
+### Set up with a coding agent
+
+Open the repository in a coding agent on your Mac. Copy the entire prompt
+below. It defaults to 2048. For an authorized Block Blast setup, change
+the game on the first line. You handle account sign-in, device trust and
+signing in Xcode. The agent should finish with the mirror ready.
+
+```text
+Set up PixelBot for 2048 on this Mac and my USB-connected iPhone.
+Read README.md, docs/MODELS.md and the scripts before running anything.
+Work from the repository root. Preserve my changes and existing local
+assets. Do not edit tracked files, commit, push or publish anything.
+
+1. Check Apple Silicon, macOS 15+, full Xcode with iOS support, Git,
+   Homebrew, uv and iproxy. Install missing uv or libusbmuxd with Homebrew.
+   Explain any remaining prerequisites and how I can complete them.
+2. For 2048 run ./scripts/setup.sh --laya. Never omit the flag.
+   For Block Blast, explain the missing upstream license and confirm I
+   have permission before running ./scripts/setup.sh --all.
+   Run ./scripts/check.sh. Stop on failure and report the failing command.
+3. Tell me which game and mode to open. Open the WDA Xcode project at
+   .local/wda/WebDriverAgent.xcodeproj and guide me through USB pairing,
+   Developer Mode, signing WebDriverAgentRunner and Product > Test on
+   my physical phone. Let me enter credentials only in Apple's UI.
+   Wait for me to confirm ServerURLHere and a visible game board.
+4. Start ./scripts/live.sh --laya or ./scripts/live.sh --blockblast in
+   a dedicated terminal. Leave it running. Verify WDA status on localhost
+   port 8100 and confirm that the mirror shows the game. Do not save
+   screenshots, print device identifiers or expose ports on the network.
+5. Do not click Start or send touches. Tell me how to enable Debug >
+   Preview only, inspect one prediction, stop and quit. Report what you
+   verified and what still needs my attention.
+```
+
 ### 1. Prepare the Mac
 
 Use Apple Silicon, macOS 15 or later, Xcode with iOS support, Git and Homebrew.
-From the repository root, run
+For the manual 2048 setup, run the following from the repository root.
 
 ```sh
 brew install uv libusbmuxd
@@ -139,11 +196,16 @@ arguments). If 2048 is already installed, add the second policy with
 
 ### 2. Connect the phone
 
-1. Connect an unlocked iPhone over USB, trust the Mac and enable Developer Mode.
+1. Connect an unlocked iPhone over USB. Trust the Mac when prompted and
+   select the iPhone in Xcode to start pairing. Enable **Settings → Privacy
+   & Security → Developer Mode** on the phone and follow the restart prompts.
+   Add your Apple account in Xcode settings if your team is missing.
 2. In the WebDriverAgent project, select **WebDriverAgentRunner**. Under
    **Signing & Capabilities**, choose your team, automatic signing and a
    unique bundle identifier.
-3. Select the iPhone as the destination and choose **Product → Test**.
+3. Choose the **WebDriverAgentRunner** scheme and the physical iPhone
+   as the destination. Choose **Product → Test** (⌘U). Xcode installs
+   and starts the test runner on the phone.
    Leave the runner active after Xcode prints `ServerURLHere`.
 4. Open a supported game in portrait. For the first preview, use a stable
    Classic board with visible pieces or a light-theme 2048 board.
@@ -169,6 +231,21 @@ clicking **Start** authorizes continuous gestures on the connected iPhone.
 **Stop** or holding **Esc** for one second cancels future
 submissions. An input already sent to the phone can still finish. Switching
 games disarms input. Quit the app or press Ctrl+C to end the session.
+
+### If the first preview stalls
+
+- **Connection refused or reset** — check that Xcode is still running
+  the test. While the launcher is active, run
+  `curl -fsS http://127.0.0.1:8100/status` locally. Expect a JSON response.
+  Keep the response private because it may contain device details.
+- **No mirror** — check the USB cable and port 9100. Run one launcher at
+  a time. Stop it with Ctrl+C before retrying.
+- **Waiting for a board** — dismiss any overlay yourself, return to the
+  selected game and wait for animations to finish. If Debug shows an
+  incorrect grid, leave Preview only enabled.
+
+When finished, stop PixelBot, quit the launcher and stop the test in
+Xcode (⌘.). Disconnect the phone when the test runner has stopped.
 
 ## What made it faster
 
