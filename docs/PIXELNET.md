@@ -1,4 +1,6 @@
-# PixelNet · Distilling a 2048 policy on a Mac
+# PixelNet · Distilling game policies on a Mac
+
+[2048 results](#first-experiment) · [Block Blast results](#pixelnet-blocks--local-experiment) · [Setup](SETUP.md)
 
 Can a small network learn useful moves from Laya's four direction scores?
 This is a supervised distillation experiment. The student starts from
