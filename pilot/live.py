@@ -107,7 +107,6 @@ def main():
                 return
             flag = f"--default-policy={initial}"
             models = [f"--policy-{key}" for key in policies.paths]
-            models.extend(f"--retrained-{key}" for key in sorted(policies.retrained))
             from .block_policy import STUDENT
             if STUDENT.is_file():
                 models.append("--policy-pixelnet-blocks")

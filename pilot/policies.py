@@ -10,12 +10,9 @@ from .laya_probe import CASES, predict
 class Policies:
     def __init__(self, root=Path(".local/pixelnet")):
         self.paths = {}
-        self.retrained = set()
         for key, width in (("s", 32), ("m", 76), ("l", 156)):
             package = root / "long" / f"w{width}" / "PixelNet.mlpackage"
-            if (package / "Manifest.json").is_file():
-                self.retrained.add(key)
-            else:
+            if not (package / "Manifest.json").is_file():
                 # The first S experiment used the training script's default folder.
                 package = root / ("run" if width == 32 else f"w{width}") / "PixelNet.mlpackage"
                 if not (package / "Manifest.json").is_file():

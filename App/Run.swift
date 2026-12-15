@@ -83,9 +83,7 @@ final class Run: ObservableObject {
             case .laya: return "Laya-2048"
             case .ppo: return "PPO v3"
             case .pixelNetBlocks: return "PixelNet Blocks"
-            case .s, .m, .l:
-                let retrained = CommandLine.arguments.contains("--retrained-\(rawValue)")
-                return "PixelNet \(rawValue.uppercased()) \(retrained ? "v2" : "v1")"
+            case .s, .m, .l: return "PixelNet \(rawValue.uppercased())"
             }
         }
     }

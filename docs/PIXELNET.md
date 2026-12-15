@@ -87,8 +87,7 @@ benchmark. Scores are medians, and the two move caps are separate experiments.
 
 Timing includes board encoding, CPU inference on the Mac and output
 extraction. It excludes loading, masking, vision, USB and gestures.
-PixelBot prefers the retrained exports for live play. Debug labels them
-**v2** so you can identify the training run in a screen recording.
+PixelBot prefers the retrained exports for live play.
 
 ### Learning curve for width 32
 
@@ -221,7 +220,7 @@ identifies the model behind the displayed probabilities and inference time.
 At launch, PixelBot looks for `PixelNet.mlpackage` under `.local/pixelnet/`.
 It picks the first available export for each size independently.
 
-| Model | Retrained (v2) | Original fallback (v1) |
+| Model | Retrained | Original fallback |
 | --- | --- | --- |
 | PixelNet S | `long/w32` | `run` |
 | PixelNet M | `long/w76` | `w76` |

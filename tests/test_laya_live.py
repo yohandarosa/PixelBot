@@ -77,13 +77,13 @@ class LiveTests(TestCase):
                 (package / "Manifest.json").touch()
             policies = Policies(root)
             self.assertEqual(policies.default, "m")
-            self.assertEqual(policies.retrained, {"s", "m", "l"})
             for key, width in (("s", 32), ("m", 76), ("l", 156)):
                 self.assertEqual(policies.paths[key], root / "long" / f"w{width}" / "PixelNet.mlpackage")
 
             (policies.paths["m"] / "Manifest.json").unlink()
             mixed = Policies(root)
-            self.assertEqual(mixed.retrained, {"s", "l"})
+            self.assertEqual(mixed.paths["s"], policies.paths["s"])
+            self.assertEqual(mixed.paths["l"], policies.paths["l"])
             self.assertEqual(mixed.paths["m"], root / "w76/PixelNet.mlpackage")
 
     def test_retrained_medium_can_run_without_original(self):

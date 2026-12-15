@@ -110,8 +110,6 @@ arguments). If 2048 is already installed, add the second policy with
 Select **2048** or **Block Blast** in the game picker. For 2048, open
 **Debug → Model** to switch between installed policies during a session.
 [PixelNet M](PIXELNET.md) is the default when exported locally.
-Debug shows **PixelNet M v2** for the retrained export and **PixelNet M v1**
-when only the original is available.
 Fresh installs use Laya until the M export is available.
 
 For **Block Blast**, the default is PPO v3. If a local

@@ -3,6 +3,9 @@ import Foundation
 @main
 struct RunCheck {
     @MainActor static func main() async throws {
+        precondition(Run.Policy.s.title == "PixelNet S")
+        precondition(Run.Policy.m.title == "PixelNet M")
+        precondition(Run.Policy.l.title == "PixelNet L")
         let cutoff = PlacementVerification.cutoff
         precondition(cutoff(10, 10.1, 10.18, 0) == 10.1)
         precondition(cutoff(10, 10.1, 11, 0) == 10.85)
