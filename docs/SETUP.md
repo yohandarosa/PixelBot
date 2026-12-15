@@ -18,11 +18,12 @@ Mac, then open its root folder (the one containing `PixelBot.xcodeproj`).
 
 Choose one game before setup.
 
-- **2048** is the simplest first test. Use a portrait 4 × 4 board with
+- **[2048](https://apps.apple.com/us/app/2048/id840919914)** by Ketchapp
+  is the simplest first test. Use a portrait 4 × 4 board with
   the classic light theme. The app name or bundle identifier must contain
   `2048`. Different editions use different layouts. Verify all 16 cells
   in Preview before enabling input.
-- **[Block Blast!](https://apps.apple.com/us/app/block-blast/id1617391485)**
+- **[Block Blast!](https://apps.apple.com/us/app/block-blast/id1617391485)** by Hungry Studio
   uses Classic mode, an 8 × 8 grid and a tray with up to three pieces.
   Live input checks for `com.blockpuzzle.us.ios`. Review the
   [upstream permissions](MODELS.md) before choosing this option.
