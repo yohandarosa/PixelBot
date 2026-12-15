@@ -194,7 +194,7 @@ The 2048 log is `.local/logs/laya.jsonl`.
 - The reference phone measured 393 × 852 points. Its Classic board used
   1.5× finger travel and a 2.25-cell lift. Set `PIXELBOT_BLOCK_LIFT` between
   0 and 3 to adjust the lift. Preview first.
-- Launching with `--blockblast` disables the WDA animation wait until the
+- The shared launcher disables the WDA animation wait until the
   launcher exits, including game switches. Normal exit and Ctrl+C restore
   the original settings.
 
@@ -311,7 +311,7 @@ assets. Do not edit tracked files, commit, push or publish anything.
    Developer Mode, signing WebDriverAgentRunner and Product > Test on
    my physical phone. Let me enter credentials only in Apple's UI.
    Wait for me to confirm ServerURLHere and a visible game board.
-4. Start ./scripts/live.sh --laya or ./scripts/live.sh --blockblast in
+4. Start ./scripts/live.sh and select the requested game in PixelBot. Use
    a dedicated terminal. Leave it running. Verify WDA status on localhost
    port 8100 and confirm that the mirror shows the game. Do not save
    screenshots, print device identifiers or expose ports on the network.
@@ -342,7 +342,7 @@ tiles after up to 200 moves per starting position.
 
 For both games, use `./scripts/setup.sh --all` (also the default with no
 arguments). If 2048 is already installed, add the second policy with
-`./scripts/blockblast.sh`. Both live modes initialize Laya for the selector.
+`./scripts/blockblast.sh`. Models load on first use.
 
 ### 2. Connect the phone
 
@@ -363,13 +363,16 @@ arguments). If 2048 is already installed, add the second policy with
 ### 3. Preview a move
 
 ```sh
-./scripts/live.sh --laya
-# With permission, launch Block Blast and install any missing assets
-./scripts/live.sh --blockblast
+./scripts/live.sh
 ```
 
-Without a flag the launcher defaults to Block Blast. Run one launcher at a
-time. It builds PixelBot, forwards ports 8100 and
+Select **2048** or **Block Blast** in the game picker. For 2048, open
+**Debug → Model** to switch between installed policies during a session.
+[PixelNet M](docs/PIXELNET.md) is the default when exported locally.
+Fresh installs use Laya until the M export is available. The launcher
+does not download the optional Block Blast checkpoint.
+
+Run one launcher at a time. It builds PixelBot, forwards ports 8100 and
 9100 over USB and starts the Python service on `127.0.0.1:8766`.
 
 Open **Debug** (⌘D) and enable **Preview only** before pressing **Start**

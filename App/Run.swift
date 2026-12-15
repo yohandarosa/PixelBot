@@ -88,11 +88,12 @@ final class Run: ObservableObject {
     }
 
     init() {
-        if CommandLine.arguments.contains("--blockblast") { mode = "blocks" }
-        if CommandLine.arguments.contains("--laya") { mode = "laya" }
-        if CommandLine.arguments.contains("--pixelnet") {
+        let prefix = "--default-policy="
+        if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }),
+           let selected = Policy(rawValue: String(argument.dropFirst(prefix.count))),
+           availablePolicies.contains(selected) {
             mode = "laya"
-            policy = .s
+            policy = selected
         }
     }
 

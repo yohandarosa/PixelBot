@@ -16,6 +16,10 @@ class Policies:
                 self.paths[key] = package
         self.cache = {}
 
+    @property
+    def default(self):
+        return "m" if "m" in self.paths else "laya"
+
     def get(self, key):
         if key not in self.cache:
             if key == "laya":

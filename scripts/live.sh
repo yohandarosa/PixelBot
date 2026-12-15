@@ -2,16 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .local
-case "${1:---blockblast}" in
-    --laya|--blockblast) ;;
-    --pixelnet)
-        if [[ ! -d .local/pixelnet/run/PixelNet.mlpackage ]]; then
-            echo "Train and export PixelNet first. See docs/PIXELNET.md." >&2
-            exit 1
-        fi
-        ;;
-    *) echo "Usage: $0 [--blockblast|--laya|--pixelnet]" >&2; exit 2 ;;
-esac
+if (( $# )); then
+    echo "Usage: $0 (select the game and model in PixelBot)" >&2
+    exit 2
+fi
 python=".local/laya-env/bin/python"
 if [[ ! -x .local/tile-ocr || scripts/TileOCR.swift -nt .local/tile-ocr ]]; then
     swiftc -O scripts/TileOCR.swift -o .local/tile-ocr || rm -f .local/tile-ocr
@@ -22,9 +16,6 @@ fi
 if ! "$python" -c 'from PIL import Image' 2>/dev/null; then
     uv pip install --python "$python" 'pillow==13.0.0'
 fi
-if [[ "${1:---blockblast}" == --blockblast ]] && [[ ! -f .local/blockblast/models/ppo_safe/final.zip || ! -d .local/block-libs ]]; then
-    ./scripts/blockblast.sh
-fi
 echo "Building PixelBot…"
 xcodebuild -quiet -project PixelBot.xcodeproj -scheme PixelBot \
     -destination 'platform=macOS,arch=arm64' -configuration Debug \
@@ -34,4 +25,4 @@ forward_port 8100
 forward_port 9100
 export HF_HUB_OFFLINE=1
 export PYTHONPATH=".local/pixelnet/coreml${PYTHONPATH:+:$PYTHONPATH}"
-"$python" -m pilot.live "$PWD/.local/LiveBuild/Build/Products/Debug/PixelBot.app" "${1:---blockblast}"
+"$python" -m pilot.live "$PWD/.local/LiveBuild/Build/Products/Debug/PixelBot.app"

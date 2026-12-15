@@ -35,7 +35,7 @@ model loading, vision, choosing a legal direction and sending touches.
 
 The short runs use Core ML for the students and the longer runs use
 PyTorch. The two columns have different seeds and budgets. Compare policies
-within a column. I picked width 32 for the experimental launcher because
+within a column. I initially picked width 32 because
 it was smallest and had the best masked median on the longer runs. That
 selection makes these runs exploratory. A fresh test set is needed to
 estimate performance after model selection.
@@ -133,18 +133,18 @@ model on the phone. PyTorch 2.15 is newer than the versions tested by
 coremltools 9, so check the export parity result.
 
 With WebDriverAgent running and 2048 visible, use
-`./scripts/live.sh --pixelnet`. Enable **Debug → Preview only** before
+`./scripts/live.sh`. Enable **Debug → Preview only** before
 pressing Start. Check the reconstructed grid and inspect the direction.
 Live mode uses legal masking and logs the original choice as `raw_move`
-in `.local/logs/pixelnet.jsonl`. Use `./scripts/live.sh --laya` for the
-teacher. The normal launcher stays independent of the student.
+in `.local/logs/pixelnet.jsonl`. Choose **Debug → Model → Laya-2048** for the
+teacher. PixelBot defaults to PixelNet M when available and Laya otherwise.
 
 All generated games, weights and logs stay local. See the [teacher model
 and terms](MODELS.md) before considering redistribution.
 
 ## Switching models during a game
 
-Launch `./scripts/live.sh --laya`, select 2048 and open Debug (⌘D).
+Launch `./scripts/live.sh`, select 2048 and open Debug (⌘D).
 Use **Model** while playing. PixelBot finishes verifying the current swipe
 before the next decision. The score and move count stay intact. **Last decision**
 identifies the model behind the displayed probabilities and inference time.

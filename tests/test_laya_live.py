@@ -59,6 +59,15 @@ class LiveTests(TestCase):
         self.assertEqual(self.session.score, 4)
         self.perform.assert_called_once()
 
+    def test_default_policy_tracks_local_medium_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(Policies(root).default, "laya")
+            package = root / "w76" / "PixelNet.mlpackage"
+            package.mkdir(parents=True)
+            (package / "Manifest.json").touch()
+            self.assertEqual(Policies(root).default, "m")
+
     def test_policy_cache_rejects_missing_exports(self):
         with TemporaryDirectory() as folder, patch("pilot.policies.load_agent") as loader:
             policies = Policies(Path(folder))

@@ -72,12 +72,10 @@ def main():
         print(f"WDA ready. Loading {name} locally…", flush=True)
         from .laya_live import LayaSession, interrupted_board, restored_colors
         from .policies import Policies
-        pixelnet = "--pixelnet" in sys.argv
-        history_name = "pixelnet" if pixelnet else "laya"
-
         policies = Policies()
-        initial = "s" if pixelnet else "laya"
-        policies.get(initial)
+        initial = policies.default
+        history_name = "pixelnet" if initial != "laya" else "laya"
+        print(f"Default 2048 policy: {initial}", flush=True)
 
         def record(event):
             log_prediction(event, "laya" if event["model"] == "laya" else "pixelnet")
@@ -92,14 +90,14 @@ def main():
         server.live.resume_hint = interrupted_board(history)
         print(f"Restored tile colors: {sorted(server.live.colors)}", flush=True)
         # Block Blast checks the actual placement on fresh frames after dispatch.
-        extra = {"animationCoolOffTimeout": 0} if "--blockblast" in sys.argv else {}
+        extra = {"animationCoolOffTimeout": 0}
         with temporary_settings(path, extra):
             configure(path, {FPS: 20, SCALE: 50, QUALITY: 50, ROTATE: True, **extra})
             print(f"{name} ready · Balanced · 127.0.0.1:8766", flush=True)
             if len(sys.argv) == 1:
                 server.serve_forever()
                 return
-            flag = "--pixelnet" if pixelnet else ("--blockblast" if "--blockblast" in sys.argv else "--laya")
+            flag = f"--default-policy={initial}"
             models = [f"--policy-{key}" for key in policies.paths]
             app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag, *models])
             server.timeout = 0.25
