@@ -1,70 +1,77 @@
 <div align="center">
   <img src="App/Assets.xcassets/Robot.imageset/robot.png" width="104" alt="PixelBot, a white robot with a tilted black visor and a red joystick">
   <h1>PixelBot</h1>
-  <p><strong>A macOS app that watches a real iPhone, plays puzzle games and checks every move.</strong></p>
+  <p><strong>I trained two families of neural networks to play mobile games, then built a macOS agent to test them on a real iPhone.</strong></p>
+  <p>Knowledge distillation · Computer vision · Core ML · PyTorch · SwiftUI · XCTest</p>
   <p><a href="#training-pixelnet">PixelNet</a> · <a href="#on-a-real-iphone">Device results</a> · <a href="#run-it-locally">Quick start</a> · <a href="docs/SETUP.md#set-up-with-a-coding-agent">Setup prompt</a> · <a href="docs/MODELS.md">Models &amp; licenses</a></p>
 </div>
 
-A vision model correctly read two **2** tiles in the same column of a 2048 board.
-Then it told me to swipe right to merge them. A right swipe would leave them in separate rows.
-
-I built PixelBot to find out **where an agent gets a move wrong**. I separated
-screen reading, decision-making and touch execution so I could test each one independently.
-I trained two families of small neural networks called **PixelNet** and built a
-SwiftUI app to compare them with their teachers on the same board.
+| Experiment | Key result |
+| --- | --- |
+| 2048 · model compression | PixelNet M uses **~1,700× fewer parameters** than Laya. |
+| Block Blast · simulated games | PixelNet Blocks reached **97.8% of PPO’s median score** with **~100× fewer parameters**. |
+| Block Blast · real iPhone | PixelBot verified **29 placements in 60 seconds** using PPO. |
 
 ## Training PixelNet
 
-I used **policy distillation**. For each game, a pretrained model scored the available moves
-in simulated games. I trained a smaller network from scratch to reproduce those
-preferences, then let it play entire games on unseen seeds.
+A vision model correctly located two **2** tiles in the same column of a 2048
+board, then suggested swiping right to merge them. That would leave the tiles
+in separate rows. I wanted to know where a move went wrong, so I built a
+[SwiftUI app](App/PixelBot.swift) that lets me inspect the reconstructed board,
+compare decisions and verify the resulting gesture independently.
 
-| Experiment | Teacher | My student | What I measured |
-| --- | --- | --- | --- |
-| 2048 | Laya · 421M parameters | PixelNet M · 248,676 | 69.1% move agreement on validation boards, 41.8% on recorded iPhone boards |
-| Block Blast | PPO v3 · 1,167,362 parameters | PixelNet Blocks · 11,713 | 1,597 median score vs 1,632.5 for PPO across 100 paired simulations |
+I used **policy distillation** to train PixelNet. For each simulated board,
+a pretrained model scored the available moves. I trained a smaller network
+from scratch to reproduce those preferences, then measured how well it played
+when its own decisions shaped the next board.
 
-**Block Blast taught me to repeat the benchmark.** The student scored almost twice
-as high as PPO in the first 50 games. On 100 fresh seeds with a higher move cap,
-the gap nearly disappeared. The student retained **97.8% of the teacher’s median
-score with about 100× fewer learned parameters**. Both used the same game rules
-to exclude illegal placements. The smaller network still took slightly longer
-to decide (0.303 vs 0.278 ms in the offline benchmark).
+| Game | Teacher parameters | Student parameters | Validation move agreement | Median score (student / teacher) |
+| --- | ---: | ---: | ---: | ---: |
+| 2048 | Laya · 421M | PixelNet M · 248,676 | 69.1% | 1,656 / 2,100 |
+| Block Blast | PPO v3 · 1,167,362 | PixelNet Blocks · 11,713 | 66.8% | 1,597 / 1,632.5 |
 
-**In 2048, the best imitator didn’t play the best games.** The largest student matched
-Laya most often, yet the smallest earned the highest median score among students
-on 20 new seeds. Filtering out swipes that would leave the board unchanged
-raised that student’s median score from 448 to 2,550.
+Scores compare paired simulator runs with illegal moves masked. The 2048 benchmark used 9 validation
+seeds capped at 160 moves. Block Blast used 100 fresh seeds capped at 600 moves.
+Move agreement measures how often the student picked the teacher’s first choice.
+
+### What changed outside training
+
+**The 2048 boards on the phone were harder to imitate.** PixelNet M’s agreement
+with Laya fell from 69.1% on validation boards to **41.8% on recorded iPhone boards**.
+The largest tile in the training inputs was 256. Of 919 distinct boards from
+verified phone moves, 684 already contained a tile worth 512 or more. That gap
+in coverage prompted me to generate longer training games.
+
+**The best imitator didn’t get the highest score.** On 20 new 2048 seeds,
+the smallest student beat both larger variants. Action masking, which excludes
+swipes that leave the board unchanged, raised its median score from 448 to 2,550.
+
+**A second benchmark changed the conclusion.** PixelNet Blocks nearly doubled
+PPO’s median score in the first 50 games. With fresh seeds and a higher move cap,
+the scores converged. The smaller model also took slightly longer to decide
+in the offline benchmark (0.303 ms vs 0.278 ms).
 
 [Training code](pixelnet/) · [Data splits, baselines and Core ML benchmarks](docs/PIXELNET.md)
 
 ## On a real iPhone
 
-The Mac gets its game state entirely from pixels. The [agent harness](pilot/)
-reads the latest USB video frame, reconstructs the board and asks the selected
-model for a move. Before sending a gesture through WebDriverAgent, it checks
-a newer frame and the foreground app. After the gesture, it compares the
-visible result with the expected board.
+**The Mac runs inference. The iPhone runs the game.** PixelNet uses Core ML
+for 2048 and PyTorch on CPU for live Block Blast. The [agent harness](pilot/)
+reads the board from USB video, requests a move and checks a fresh frame
+and the foreground app before sending a gesture through WebDriverAgent.
 
-In Block Blast, that means checking **where the piece landed, which lines
-cleared and what remains in the tray**. A successful HTTP response alone
-doesn’t count as a placement.
+For Block Blast, I count a placement only when the screen confirms **where
+the piece landed, which lines cleared and what remains in the tray**.
 
-| Block Blast on iPhone, PPO baseline | Before early inference | With early inference |
-| --- | ---: | ---: |
-| Verified placements in 60 seconds | 29 | 29 |
-| Mean gesture request | 913 ms | 915 ms |
-| Mean visual confirmation | 662 ms | 896 ms |
-
-The policy took about **1 ms**. Preparing the next move during animations saved
-124 ms on average across 17 recordings. Live throughput stayed flat on two
-different boards. Gesture execution and visual confirmation dominated the time per move.
+PPO chose a move in about **1 ms**. The first live run averaged **913 ms**
+for the gesture and **662 ms** for visual confirmation. Preparing the next
+move during animations saved 124 ms on average across 17 recordings.
+On the phone, both runs still finished with 29 verified placements in a minute.
 
 For a **hyper-casual game team**, I’d use this to test a change like a longer
 line-clear animation. Run both builds on the same phone with the same starting
 board and policy, then compare confirmation time, missed placements and moves
-per minute. The [SwiftUI Debug panel](App/PixelBot.swift) shows the reconstructed
-board, last decision and timings alongside the live screen.
+per minute. Debug shows the board, decision and timings beside the live mirror.
 
 [Engineering notes, failure cases and device benchmarks](docs/ENGINEERING.md)
 
@@ -101,6 +108,7 @@ Confirm permission before installing it.
 
 ## Next experiments
 
+- Compare PPO and PixelNet Blocks over repeated 60-second runs on the same iPhone.
 - Resume after permitted ad dismissals, with checks for ambiguous controls.
 - Measure placement accuracy on a second iPhone screen size.
 - Replay recorded sessions to catch regressions in verification time and accuracy.
