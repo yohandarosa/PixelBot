@@ -153,3 +153,35 @@ The menu discovers local `PixelNet.mlpackage` exports at launch under
 `.local/pixelnet/` in `run` (S), `w76` (M) and `w156` (L). Each model loads
 once per server session. To compare decisions on an unchanged board, enable
 **Preview only** before starting and press Start once per model.
+
+## PixelNet Blocks — local experiment
+
+With the authorized Block Blast setup already installed, run
+`./scripts/pixelnet.sh blocks all` to regenerate the dataset, train, export
+and evaluate. Run `./scripts/pixelnet.sh blocks confirm` for fresh seeds.
+These commands overwrite local experiment outputs in `.local/pixelnet/blocks/`.
+Keep the datasets, checkpoints and Core ML packages private.
+
+The PPO teacher labeled 12,566 positions across 160 simulated games with
+8% random legal exploration. Entire games were held out for validation
+(1,098 positions). A shared 72 → 96 → 48 → 1 network learns to rank the
+192 candidate placements using the teacher's masked distribution at
+temperature 2. After 16 epochs, top-choice agreement was 66.8%.
+
+The student sees the simulated board after each placement, clear and
+combo information, occupancy, edge transitions and remaining piece fit.
+The simulator supplies legal moves. Core ML runs the scorer only.
+The local experiment still loads the upstream actor for its rule helpers.
+The live iPhone adapter continues to use PPO.
+
+| Test seeds | Move cap | Random median score | PPO | Core ML student |
+|---|---:|---:|---:|---:|
+| 100000–100049 | 300 | 49 | 1,062 | 2,023.5 |
+| 200000–200099 | 600 | 56.5 | 1,632.5 | 1,597 |
+
+On the second set, the student scored higher in 54 of 100 paired games.
+Three student games and two teacher games reached the cap. The first
+set's apparent advantage did not persist. Median decision time including
+feature preparation was 0.303 ms for the student and 0.278 ms for PPO,
+excluding simulator mask generation, screen capture and device gestures.
+The main reduction was in learned parameters (11,713 vs 1,167,362).
