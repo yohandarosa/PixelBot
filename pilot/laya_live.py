@@ -12,7 +12,7 @@ from .geometry import Viewport
 from .laya_game import slide
 from .laya_probe import CASES, MODEL, predict
 from .puzzle import centered_swipe
-from .tiles import PALETTE, UnreadableBoard, classify, plausible_shade, read_grid
+from .tiles import PALETTE, UnreadableBoard, classify, plausible_shade, play_prompt, read_grid
 
 
 def interrupted_board(path):
@@ -124,6 +124,7 @@ class LayaSession:
                 raise ValueError("Open 2048 before enabling touches")
         self.waiting_for_game = False
         self.candidate = None
+        self.opening = False
         self.step = self.previous = self.score = 0
         self.run = secrets.token_hex(16)
         self.armed = armed
@@ -147,6 +148,16 @@ class LayaSession:
         start = monotonic()
         image = portrait(current)
         view = Viewport.fit(image.size, portrait=True)
+        if self.armed and self.bundle == "com.ketchapp.2048" and play_prompt(image):
+            if self.opening:
+                raise UnreadableBoard("Waiting for 2048 to open")
+            point = (view.left + view.width // 2, view.top + round(view.height * 478 / 640))
+            ticket = secrets.token_hex(16)
+            self.pending = ticket, [point], view, None, monotonic()
+            self.move = "resume"
+            return dict(point=point, paths=[[point]], viewport=asdict(view), step=self.step,
+                        captureMS=round(age * 1000), inferenceMS=0, resume=True,
+                        timestamp=str(received), ticket=ticket)
         grid = None
         if not self.step and self.resume_hint:
             candidates = {}
@@ -165,6 +176,7 @@ class LayaSession:
             grid = read_grid(image, self.colors, labels=self.labels)
         if self.expected and self.expected != grid:
             raise UnreadableBoard("Grid changed after verification")
+        self.opening = False
         read_ms = round((monotonic() - start) * 1000, 2)
         if self.waiting_for_game:
             info = request(f"/session/{self.device}/wda/activeAppInfo")
@@ -210,7 +222,12 @@ class LayaSession:
         self.expected = grid
         image = portrait(current)
         if (not (received > self.previous and 0 <= age < .2)
-                or Viewport.fit(image.size, portrait=True) != view or read_grid(image, self.colors, labels=self.labels) != grid):
+                or Viewport.fit(image.size, portrait=True) != view):
+            raise ValueError("Grid changed or stalled. No swipe sent.")
+        if grid is None:
+            if not self.armed or self.opening or not play_prompt(image):
+                raise UnreadableBoard("Rechecking 2048 before resuming")
+        elif read_grid(image, self.colors, labels=self.labels) != grid:
             raise ValueError("Grid changed or stalled. No swipe sent.")
         self.previous = received
         start = monotonic()
@@ -222,9 +239,10 @@ class LayaSession:
             self.waiting_for_game = True
             self.record("foreground_lost")
             raise UnreadableBoard("Waiting for 2048 to return") from error
+        self.opening = grid is None
         self.sent = grid
         self.expected = None
-        self.record("sent", wda_ms=round((monotonic() - start) * 1000, 2))
+        self.record("resume_sent" if self.opening else "sent", wda_ms=round((monotonic() - start) * 1000, 2))
         return {"sent": True}
 
     def verify(self, run, current, received):

@@ -73,6 +73,34 @@ class LiveTests(TestCase):
         with self.assertRaisesRegex(UnreadableBoard, "Tap to play"):
             read_grid(image)
 
+    def test_home_tap_requires_two_frames_and_waits_for_play(self):
+        image = Image.new("RGB", (590, 1280), PALETTE[2])
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((98, 416, 491, 807), fill=(187, 174, 160))
+        draw.rectangle((244, 1160, 344, 1279), fill=(235, 142, 83))
+        for x in range(120, 470, 14):
+            draw.rectangle((x, 945, x+6, 966), fill=(120, 110, 100))
+        data = BytesIO()
+        image.save(data, format="JPEG")
+        home = b64encode(data.getvalue()).decode()
+        self.info.return_value = {"bundleId": "com.ketchapp.2048"}
+        preview = self.session.start(False, "laya")["run"]
+        with self.assertRaises(UnreadableBoard):
+            self.session.observe(preview, home, 1, .01)
+        run = self.session.start(True, "laya")["run"]
+        ticket = self.session.observe(run, home, 1, .01)["ticket"]
+        with self.assertRaises(UnreadableBoard):
+            self.session.commit(ticket, self.before, 2, .01)
+        self.perform.assert_not_called()
+        tap = self.session.observe(run, home, 3, .01)
+        self.assertTrue(tap["resume"])
+        self.session.commit(tap["ticket"], home, 4, .01)
+        with self.assertRaises(UnreadableBoard):
+            self.session.observe(run, home, 5, .01)
+        self.assertEqual(self.session.observe(run, self.before, 6, .01)["step"], 1)
+        self.perform.assert_called_once()
+        self.assertEqual(len(self.perform.call_args.args[0][0]), 1)
+
     def test_colors(self):
         colors = list(PALETTE) + [2]*4
         grid = tuple(tuple(colors[i:i+4]) for i in range(0, 16, 4))

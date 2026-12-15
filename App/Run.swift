@@ -32,6 +32,7 @@ struct Step: Decodable {
     let step, captureMS: Int
     let inferenceMS: Double
     var model: String? = nil
+    var resume: Bool? = nil
     let ticket: String?
     let timestamp: String
     var grid: [[Int]]? = nil
@@ -163,9 +164,11 @@ final class Run: ObservableObject {
                 }
             }
             try Task.checkCancellation()
-            latest = step
-            displayedGrid = step.grid
-            if !blocks { decisionCount += 1 }
+            if step.resume != true {
+                latest = step
+                displayedGrid = step.grid
+                if !blocks { decisionCount += 1 }
+            }
             after = ProcessInfo.processInfo.systemUptime
             rate = Double(step.step) / max(0.001, after - began)
             if let ticket = step.ticket, armed {
@@ -186,6 +189,11 @@ final class Run: ObservableObject {
                     continue
                 }
                 try Task.checkCancellation()
+                if step.resume == true {
+                    status = "Opening 2048…"
+                    after = ProcessInfo.processInfo.systemUptime
+                    continue
+                }
                 status = "Checking board…"
                 guard let verification = try await verifySwipe(start.run) else {
                     status = "No visible board change · Stopped"
