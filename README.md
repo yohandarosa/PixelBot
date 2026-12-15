@@ -37,8 +37,8 @@ when its own decisions shaped the next board.
 | 2048 | Laya · 421M parameters | PixelNet M · 248,676 | 2,000 / 2,108 |
 | Block Blast | PPO v3 · 1,167,362 parameters | PixelNet Blocks · 11,713 | 1,597 / 1,632.5 |
 
-I recorded the 2048 GIF before retraining PixelNet M. The table shows the
-retrained model’s results on 20 paired seeds capped at 160 moves per game.
+For 2048, I evaluated the retrained PixelNet M on 20 paired seeds capped
+at 160 moves per game.
 For Block Blast, I used 100 paired seeds capped at 600 moves per game.
 
 ### What changed outside training
