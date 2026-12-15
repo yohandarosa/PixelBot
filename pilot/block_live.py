@@ -5,7 +5,7 @@ import secrets
 from dataclasses import asdict
 from time import monotonic
 
-from .block_policy import BlockPolicy
+from .block_policy import BlockPolicy, PixelNetBlocks
 from .block_vision import read_board, replay_button
 from .device import GameNotForeground, perform, portrait, request
 from .tiles import UnreadableBoard
@@ -17,7 +17,9 @@ BUNDLE = "com.blockpuzzle.us.ios"
 class BlockSession:
     def __init__(self, device, model=None):
         self.device = device
-        self.model = model
+        self.teacher = self.model = model
+        self.student = None
+        self.policy = "ppo"
         self.run = None
         self.pending = self.sent = None
 
@@ -37,8 +39,8 @@ class BlockSession:
         self.candidate = None
         if armed:
             self.require_foreground()
-        if self.model is None:
-            self.model = BlockPolicy()
+        if self.teacher is None:
+            self.teacher = self.model = BlockPolicy()
         self.lift = float(os.getenv("PIXELBOT_BLOCK_LIFT", "2.25"))
         if not 0 <= self.lift <= 3:
             raise ValueError("Drag lift must be between zero and three cells")
@@ -54,7 +56,18 @@ class BlockSession:
             return False
         return received - self.candidate[1] >= .12
 
-    def observe(self, run, current, received, age):
+    def select_policy(self, key):
+        if key is None or key == self.policy:
+            return
+        if key not in ("ppo", "pixelnet-blocks"):
+            raise ValueError("Unknown Block Blast model")
+        if key == "pixelnet-blocks" and self.student is None:
+            self.student = PixelNetBlocks(self.teacher)
+        self.model = self.teacher if key == "ppo" else self.student
+        self.policy = key
+        self.plan = None
+
+    def observe(self, run, current, received, age, model=None):
         if not self.run or run != self.run or self.pending or self.sent:
             raise ValueError("Inactive run or unverified drag")
         if not (received > self.previous and 0 <= age < .2):
@@ -62,6 +75,7 @@ class BlockSession:
         self.previous = received
         if self.waiting_for_game:
             self.require_foreground()
+        self.select_policy(model)
         start = self.step_started = monotonic()
         image = portrait(current)
         view = Viewport.fit(image.size, portrait=True)
@@ -108,7 +122,7 @@ class BlockSession:
         placement = {key: move[key] for key in ("slot", "row", "col", "lines")}
         return dict(point=path[-1], paths=[path], viewport=asdict(view), step=self.step,
                     grid=board.grid, placement=dict(**placement, cells=cells),
-                    captureMS=round(age*1000), inferenceMS=round(ms), readMS=read_ms,
+                    captureMS=round(age*1000), model=self.policy, inferenceMS=round(ms, 3), readMS=read_ms,
                     timestamp=str(received), ticket=ticket, finished=not self.armed)
 
     def commit(self, ticket, current, received, age):
@@ -160,12 +174,14 @@ class BlockSession:
             choice = None
         self.plan = (grid, pieces, combo), choice, (monotonic()-started)*1000
 
-    def verify(self, run, current, received, lookahead=False):
+    def verify(self, run, current, received, lookahead=False, model=None):
         if not self.sent or run != self.run or received <= self.previous:
             raise ValueError("No matching drag")
         self.previous = received
         before, move = self.sent
         planning = lookahead is True and self.armed and before is not None
+        if planning:
+            self.select_policy(model)
         if before is not None:
             remaining = list(before.pieces)
             remaining[move["slot"]] = ()

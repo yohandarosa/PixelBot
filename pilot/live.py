@@ -42,12 +42,12 @@ class Handler(BaseHTTPRequestHandler):
                 prepared = result.get("nextStep")
                 completed = session.step - 1 if prepared else session.step
                 log_prediction(dict(event=self.path[1:], step=completed,
-                                    **{k: result[k] for k in ("placement", "readMS", "inferenceMS", "changed", "sent", "reason",
+                                    **{k: result[k] for k in ("model", "placement", "readMS", "inferenceMS", "changed", "sent", "reason",
                                                            "wdaMS", "foregroundMS", "windowMS", "actionsMS",
                                                            "verifyMS", "stepMS")
                                        if k in result}), "blocks")
                 if prepared:
-                    log_prediction(dict(event="step", step=session.step, prepared=True,
+                    log_prediction(dict(event="step", step=session.step, prepared=True, model=prepared["model"],
                                         placement=prepared["placement"],
                                         inferenceMS=prepared["inferenceMS"]), "blocks")
             data = json.dumps(result).encode()
@@ -56,10 +56,14 @@ class Handler(BaseHTTPRequestHandler):
             status = 409 if isinstance(error, UnreadableBoard) else 400
             print(f"{self.path} failed ({status}): {type(error).__name__}: {error}", flush=True)
             data = str(error).encode()
-        self.send_response(status)
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            # Switching games may cancel a request after dispatch. Never replay it.
+            self.close_connection = True
 
 
 def main():
@@ -70,26 +74,43 @@ def main():
         name = "PixelBot"
         device = path.split("/")[2]
         print(f"WDA ready. Loading {name} locally…", flush=True)
-        from .laya_live import LayaSession, interrupted_board, load_agent, restored_colors
-        server.live = LayaSession(load_agent(), device, lambda event: log_prediction(event, "laya"))
+        from .laya_live import LayaSession, interrupted_board, restored_colors
+        from .policies import Policies
+        policies = Policies()
+        initial = policies.default
+        history_name = "pixelnet" if initial != "laya" else "laya"
+        print(f"Default 2048 policy: {initial}", flush=True)
+        for key, package in policies.paths.items():
+            print(f"PixelNet {key.upper()} → {package}", flush=True)
+
+        def record(event):
+            if event["model"] in policies.paths:
+                event["export"] = str(policies.paths[event["model"]])
+            log_prediction(event, "laya" if event["model"] == "laya" else "pixelnet")
+
+        server.live = LayaSession(None, device, record, policies=policies, model=initial)
         from .block_live import BlockSession
         server.puzzles = {"laya": server.live, "blocks": BlockSession(device)}
         from .tile_ocr import calibrated_reader
         server.live.labels.ocr = calibrated_reader(Path(".local/tile-ocr"))
-        history = Path(".local/logs/laya.jsonl")
+        history = Path(f".local/logs/{history_name}.jsonl")
         server.live.colors.update(restored_colors(history))
         server.live.resume_hint = interrupted_board(history)
         print(f"Restored tile colors: {sorted(server.live.colors)}", flush=True)
         # Block Blast checks the actual placement on fresh frames after dispatch.
-        extra = {"animationCoolOffTimeout": 0} if "--blockblast" in sys.argv else {}
+        extra = {"animationCoolOffTimeout": 0}
         with temporary_settings(path, extra):
             configure(path, {FPS: 20, SCALE: 50, QUALITY: 50, ROTATE: True, **extra})
             print(f"{name} ready · Balanced · 127.0.0.1:8766", flush=True)
             if len(sys.argv) == 1:
                 server.serve_forever()
                 return
-            flag = "--blockblast" if "--blockblast" in sys.argv else "--laya"
-            app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag])
+            flag = f"--default-policy={initial}"
+            models = [f"--policy-{key}" for key in policies.paths]
+            from .block_policy import STUDENT
+            if STUDENT.is_file():
+                models.append("--policy-pixelnet-blocks")
+            app = subprocess.Popen(["open", "-n", "-W", sys.argv[1], "--args", flag, *models])
             server.timeout = 0.25
             while app.poll() is None:
                 server.handle_request()

@@ -29,10 +29,18 @@ struct Step: Decodable {
     let viewport: Viewport
     let point: [Int]
     let paths: [[[Int]]]
-    let step, captureMS, inferenceMS: Int
+    let step, captureMS: Int
+    let inferenceMS: Double
+    var model: String? = nil
+    var resume: Bool? = nil
     let ticket: String?
     let timestamp: String
     var grid: [[Int]]? = nil
+
+    var blockBoard: [[Int]]? {
+        guard let grid, grid.count == 8, grid.allSatisfy({ $0.count == 8 }) else { return nil }
+        return grid
+    }
     var probabilities: [String: Double]? = nil
     var readMS: Double? = nil
 }
@@ -48,7 +56,7 @@ final class Run: ObservableObject {
         if abs(a[0] - b[0]) > abs(a[1] - b[1]) { return b[0] > a[0] ? "→ Right" : "← Left" }
         return b[1] > a[1] ? "↓ Down" : "↑ Up"
     }
-    @Published var mode = "demo"
+    @Published private(set) var mode = "demo"
     private var streamSample: StreamSample?
     @Published var armed = false
     @Published var image: NSImage?
@@ -66,9 +74,51 @@ final class Run: ObservableObject {
     private var monitors: [Any] = []
     var running: Bool { worker != nil }
 
+    enum Policy: String, CaseIterable {
+        case laya, s, m, l, ppo
+        case pixelNetBlocks = "pixelnet-blocks"
+
+        var title: String {
+            switch self {
+            case .laya: return "Laya-2048"
+            case .ppo: return "PPO v3"
+            case .pixelNetBlocks: return "PixelNet Blocks"
+            case .s, .m, .l: return "PixelNet \(rawValue.uppercased())"
+            }
+        }
+    }
+
+    @Published var policy: Policy = .laya
+    @Published var blockPolicy: Policy = .ppo
+    var availablePolicies: [Policy] {
+        installed.filter { blocks == [.ppo, .pixelNetBlocks].contains($0) }
+    }
+    private let installed = Policy.allCases.filter {
+        $0 == .laya || $0 == .ppo || CommandLine.arguments.contains("--policy-\($0.rawValue)")
+    }
+
     init() {
-        if CommandLine.arguments.contains("--blockblast") { mode = "blocks" }
-        if CommandLine.arguments.contains("--laya") { mode = "laya" }
+        let prefix = "--default-policy="
+        if let argument = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }),
+           let selected = Policy(rawValue: String(argument.dropFirst(prefix.count))),
+           availablePolicies.contains(selected) {
+            mode = "laya"
+            policy = selected
+        }
+    }
+
+    func selectGame(_ game: String) {
+        guard game != mode else { return }
+        // Retire the old session before SwiftUI renders a different board shape.
+        stop("Ready")
+        latest = nil
+        displayedGrid = nil
+        trail = []
+        scoreGained = 0
+        decisionCount = 0
+        rate = 0
+        clearStream()
+        mode = game
     }
 
     func start() {
@@ -125,10 +175,11 @@ final class Run: ObservableObject {
                 let sample = try await nextSample(after: after)
                 status = "Observing"
                 do {
-                    step = try await LiveAPI.predict(start.run, sample)
-                } catch LiveAPI.BoardError.unreadable {
+                    let selected = blocks ? blockPolicy.rawValue : policy.rawValue
+                    step = try await LiveAPI.predict(start.run, sample, model: selected)
+                } catch LiveAPI.BoardError.unreadable(let reason) {
                     try Task.checkCancellation()
-                    status = "Paused · Waiting for a readable board"
+                    status = "Paused · \(reason)"
                     rejectedFrames += 1
                     if !blocks || rejectedFrames > 3 {
                         try await Task.sleep(for: .milliseconds(500))
@@ -138,9 +189,11 @@ final class Run: ObservableObject {
                 }
             }
             try Task.checkCancellation()
-            latest = step
-            displayedGrid = step.grid
-            if !blocks { decisionCount += 1 }
+            if step.resume != true {
+                latest = step
+                displayedGrid = step.grid
+                if !blocks { decisionCount += 1 }
+            }
             after = ProcessInfo.processInfo.systemUptime
             rate = Double(step.step) / max(0.001, after - began)
             if let ticket = step.ticket, armed {
@@ -161,6 +214,11 @@ final class Run: ObservableObject {
                     continue
                 }
                 try Task.checkCancellation()
+                if step.resume == true {
+                    status = "Opening 2048…"
+                    after = ProcessInfo.processInfo.systemUptime
+                    continue
+                }
                 status = "Checking board…"
                 guard let verification = try await verifySwipe(start.run) else {
                     status = "No visible board change · Stopped"
@@ -206,7 +264,8 @@ final class Run: ObservableObject {
             }
             lastFrame = sample.frame.received
             attempt += 1
-            let result = try await LiveAPI.verify(run, sample.frame, lookahead: blocks)
+            let result = try await LiveAPI.verify(run, sample.frame, lookahead: blocks,
+                                                  model: blocks ? blockPolicy.rawValue : nil)
             try Task.checkCancellation()
             if result.changed { return result }
             if !blocks || result.unsettled != true { readableMismatches += 1 }

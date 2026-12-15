@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 
 from pilot.laya_live import LayaSession, interrupted_board, restored_colors, score_gain
 from pilot.laya_probe import CASES
+from pilot.policies import Policies
 from pilot.tiles import PALETTE, read_grid, UnreadableBoard
 
 
@@ -39,6 +40,102 @@ class LiveTests(TestCase):
         self.after = jpeg(((0, 0, 4, 0), (0, 0, 0, 0), (0, 0, 2, 0), (0, 0, 0, 0)))
         self.perform = self.enterContext(patch("pilot.laya_live.perform"))
         self.info = self.enterContext(patch("pilot.laya_live.request", return_value={"bundleId":"test.2048"}))
+
+    def test_policy_switch_waits_for_verified_swipe(self):
+        policies = Mock()
+        policies.get.return_value = lambda grid: dict(move="up", probabilities={"up": 1.0}, ms=.04)
+        self.session.policies = policies
+        run = self.session.start(True, "laya")["run"]
+        first = self.session.observe(run, self.before, 1, .01, model="laya")
+        with self.assertRaises(ValueError):
+            self.session.observe(run, self.before, 2, .01, model="m")
+        self.session.commit(first["ticket"], self.before, 3, .01)
+        with self.assertRaises(ValueError):
+            self.session.observe(run, self.before, 4, .01, model="m")
+        policies.get.assert_called_once_with("laya")
+        self.assertTrue(self.session.verify(run, self.after, 5)["changed"])
+        second = self.session.observe(run, self.after, 6, .01, model="m")
+        self.assertEqual((second["model"], second["step"], second["inferenceMS"]), ("m", 2, .04))
+        self.assertEqual(self.session.score, 4)
+        self.perform.assert_called_once()
+
+    def test_default_policy_tracks_local_medium_export(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(Policies(root).default, "laya")
+            package = root / "w76" / "PixelNet.mlpackage"
+            package.mkdir(parents=True)
+            (package / "Manifest.json").touch()
+            self.assertEqual(Policies(root).default, "m")
+
+    def test_retrained_exports_take_priority_per_size(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("run", "w76", "w156", "long/w32", "long/w76", "long/w156"):
+                package = root / name / "PixelNet.mlpackage"
+                package.mkdir(parents=True)
+                (package / "Manifest.json").touch()
+            policies = Policies(root)
+            self.assertEqual(policies.default, "m")
+            for key, width in (("s", 32), ("m", 76), ("l", 156)):
+                self.assertEqual(policies.paths[key], root / "long" / f"w{width}" / "PixelNet.mlpackage")
+
+            (policies.paths["m"] / "Manifest.json").unlink()
+            mixed = Policies(root)
+            self.assertEqual(mixed.paths["s"], policies.paths["s"])
+            self.assertEqual(mixed.paths["l"], policies.paths["l"])
+            self.assertEqual(mixed.paths["m"], root / "w76/PixelNet.mlpackage")
+
+    def test_retrained_medium_can_run_without_original(self):
+        with TemporaryDirectory() as folder:
+            package = Path(folder) / "long/w76/PixelNet.mlpackage"
+            package.mkdir(parents=True)
+            (package / "Manifest.json").touch()
+            policies = Policies(Path(folder))
+            self.assertEqual(policies.default, "m")
+            self.assertEqual(policies.paths, {"m": package})
+
+    def test_policy_cache_rejects_missing_exports(self):
+        with TemporaryDirectory() as folder, patch("pilot.policies.load_agent") as loader:
+            policies = Policies(Path(folder))
+            with self.assertRaises(ValueError):
+                policies.get("m")
+            self.assertIs(policies.get("laya"), policies.get("laya"))
+            loader.assert_called_once()
+
+    def test_home_thumbnail_is_not_a_playable_board(self):
+        image = Image.new("RGB", (590, 1280), PALETTE[2])
+        ImageDraw.Draw(image).rectangle((98, 416, 491, 807), fill=(187, 174, 160))
+        with self.assertRaisesRegex(UnreadableBoard, "Tap to play"):
+            read_grid(image)
+
+    def test_home_tap_requires_two_frames_and_waits_for_play(self):
+        image = Image.new("RGB", (590, 1280), PALETTE[2])
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((98, 416, 491, 807), fill=(187, 174, 160))
+        draw.rectangle((244, 1160, 344, 1279), fill=(235, 142, 83))
+        for x in range(120, 470, 14):
+            draw.rectangle((x, 945, x+6, 966), fill=(120, 110, 100))
+        data = BytesIO()
+        image.save(data, format="JPEG")
+        home = b64encode(data.getvalue()).decode()
+        self.info.return_value = {"bundleId": "com.ketchapp.2048"}
+        preview = self.session.start(False, "laya")["run"]
+        with self.assertRaises(UnreadableBoard):
+            self.session.observe(preview, home, 1, .01)
+        run = self.session.start(True, "laya")["run"]
+        ticket = self.session.observe(run, home, 1, .01)["ticket"]
+        with self.assertRaises(UnreadableBoard):
+            self.session.commit(ticket, self.before, 2, .01)
+        self.perform.assert_not_called()
+        tap = self.session.observe(run, home, 3, .01)
+        self.assertTrue(tap["resume"])
+        self.session.commit(tap["ticket"], home, 4, .01)
+        with self.assertRaises(UnreadableBoard):
+            self.session.observe(run, home, 5, .01)
+        self.assertEqual(self.session.observe(run, self.before, 6, .01)["step"], 1)
+        self.perform.assert_called_once()
+        self.assertEqual(len(self.perform.call_args.args[0][0]), 1)
 
     def test_colors(self):
         colors = list(PALETTE) + [2]*4

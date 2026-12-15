@@ -3,6 +3,9 @@ import Foundation
 @main
 struct RunCheck {
     @MainActor static func main() async throws {
+        precondition(Run.Policy.s.title == "PixelNet S")
+        precondition(Run.Policy.m.title == "PixelNet M")
+        precondition(Run.Policy.l.title == "PixelNet L")
         let cutoff = PlacementVerification.cutoff
         precondition(cutoff(10, 10.1, 10.18, 0) == 10.1)
         precondition(cutoff(10, 10.1, 11, 0) == 10.85)
@@ -20,6 +23,27 @@ struct RunCheck {
         let count = run.latest?.step
         try await Task.sleep(for: .milliseconds(450))
         precondition(!run.running && run.latest?.step == count)
-        print("Simulation start, progress and stop verified")
+        run.start()
+        try await Task.sleep(for: .milliseconds(50))
+        var previous = run.latest!
+        previous.grid = Array(repeating: [2, 0, 0, 0], count: 4)
+        precondition(previous.blockBoard == nil)
+        run.selectGame("laya")
+        run.latest = previous
+        run.displayedGrid = previous.grid
+        run.armed = true
+        run.scoreGained = 188
+        run.selectGame("blocks")
+        precondition(!run.armed && !run.running && run.mode == "blocks")
+        precondition(run.latest == nil && run.displayedGrid == nil && run.scoreGained == 0)
+        previous.grid = Array(repeating: Array(repeating: 0, count: 8), count: 8)
+        precondition(previous.blockBoard != nil)
+        previous.grid?[7] = []
+        precondition(previous.blockBoard == nil)
+        run.latest = previous
+        run.selectGame("laya")
+        try await Task.sleep(for: .milliseconds(400))
+        precondition(run.latest == nil && run.status == "Ready" && !run.running)
+        print("Simulation, cancellation and game switching verified")
     }
 }

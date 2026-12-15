@@ -1,11 +1,19 @@
-# The two policies behind PixelBot
+# PixelBot teachers and students
 
 [Back to the demo](../README.md) · [Installation](../README.md#run-it-locally)
 
-A policy maps an observation to an action. Both policies run on the Mac.
-Neither sees a screenshot. PixelBot reads the screen, builds a compact
+A policy maps an observation to an action. All policies run on the Mac.
+Each receives a board representation. PixelBot reads the screen, builds a compact
 description of the board and translates the policy's answer into a gesture.
 The simulation uses a synthetic cursor and needs no model.
+
+## PixelNet · local students
+
+I trained [PixelNet](PIXELNET.md) from teacher predictions on simulated boards.
+The 2048 variants use Core ML on the Mac. PixelNet Blocks uses PyTorch for live
+play and Core ML for offline evaluation. It still requires the upstream simulator
+and PPO installation for rule helpers. Training code is included. Generated
+checkpoints, datasets and exports stay local.
 
 ## 2048 · Laya
 
