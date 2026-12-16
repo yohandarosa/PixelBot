@@ -2,7 +2,7 @@
   <img src="App/Assets.xcassets/Robot.imageset/robot.png" width="104" alt="PixelBot, a white robot with a tilted black visor and a red joystick">
   <h1>PixelBot</h1>
   <p><strong>I trained two families of neural networks and built a macOS agent that autonomously plays games on a real iPhone.</strong></p>
-  <p>Knowledge distillation · Computer vision · Core ML · PyTorch · SwiftUI · XCTest</p>
+  <p>Knowledge distillation · Computer vision · On-device inference · Core ML · PyTorch · SwiftUI · XCTest</p>
   <p><a href="#training-pixelnet">PixelNet</a> · <a href="#on-a-real-iphone">Device results</a> · <a href="#run-it-locally">Quick start</a> · <a href="docs/SETUP.md#set-up-with-a-coding-agent">Setup prompt</a> · <a href="docs/MODELS.md">Models &amp; licenses</a></p>
 </div>
 
